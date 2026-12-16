@@ -1,4 +1,5 @@
 ﻿using DSharpPlus;
+using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
 using System;
 using System.Threading.Tasks;
@@ -8,11 +9,11 @@ namespace Shimakaze.Attributes
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
     class RequirePermissionsAttribute : SlashCheckBaseAttribute
     {
-        public Permissions permissions;
+        public DiscordPermission permission;
 
-        public RequirePermissionsAttribute(Permissions permissions)
+        public RequirePermissionsAttribute(DiscordPermission permission)
         {
-            this.permissions = permissions;
+            this.permission = permission;
         }
 
         public override async Task<bool> ExecuteChecksAsync(InteractionContext ctx)
@@ -28,7 +29,7 @@ namespace Shimakaze.Attributes
             {
                 return false;
             }
-            var pUser = ctx.Channel.PermissionsFor(user);
+            var pUser = user.PermissionsIn(ctx.Channel);
 
             var bot = await ctx.Guild.GetMemberAsync(ctx.Client.CurrentUser.Id).ConfigureAwait(false);
             if (bot == null)
@@ -36,22 +37,22 @@ namespace Shimakaze.Attributes
                 return false;
             }
           
-            var pBot = ctx.Channel.PermissionsFor(bot);
+            var pBot = bot.PermissionsIn(ctx.Channel);
 
-            var userSuccess = user.Id == ctx.Guild.Owner.Id ||
-                        ((pUser & Permissions.Administrator) != 0 || (pUser & permissions) == permissions);
-            var botSuccess = (pBot & Permissions.Administrator) != 0 || (pBot & permissions) == permissions;
+            var userSuccess = user.IsOwner ||
+                        (pUser.HasPermission(DiscordPermission.Administrator) || pUser.HasPermission(permission));
+            var botSuccess = pBot.HasPermission(DiscordPermission.Administrator) || pBot.HasPermission(permission);
 
             string failMessage = "";
             if (!userSuccess)
             {
                 failMessage += $"**Permissions missing for {user.DisplayName}:** " +
-                    $"{((pUser & permissions) ^ permissions).ToPermissionString()}\n";
+                    $"{permission.ToStringFast()}\n";
             }
             if (!botSuccess)
             {
                 failMessage += $"**Permissions missing for {bot.DisplayName}:** " +
-                    $"{((pBot & permissions) ^ permissions).ToPermissionString()}";
+                    $"{permission.ToStringFast()}";
             }
 
             if (!string.IsNullOrWhiteSpace(failMessage)) await SCTX.RespondSanitizedAsync(ctx, failMessage);

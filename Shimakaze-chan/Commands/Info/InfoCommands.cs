@@ -44,7 +44,7 @@ namespace Shimakaze
         {
             var textChannels = string.Join(", ",
                 from channel in ctx.Guild.Channels.Values
-                where channel.Type is ChannelType.Text
+                where channel.Type is DiscordChannelType.Text
                 select channel.Name);
             if (textChannels.Length > 1018)
             {
@@ -52,7 +52,7 @@ namespace Shimakaze
             }
             var voiceChannels = string.Join(", ",
                 from channel in ctx.Guild.Channels.Values
-                where channel.Type is ChannelType.Voice
+                where channel.Type is DiscordChannelType.Voice
                 select channel.Name);
             if (voiceChannels.Length > 1018)
             {
@@ -65,21 +65,22 @@ namespace Shimakaze
             {
                 roles = "Too many to list!";
             }
+            DiscordChannel afkChannel = await ctx.Guild.GetAfkChannelAsync();
             var serverInfo = new DiscordEmbedBuilder()
                 .WithAuthor($"Information requested by {ctx.Member.Username}", "",
                     $"{ctx.Member.AvatarUrl}")
                 .WithTimestamp(DateTime.Now)
                 .WithColor(new DiscordColor("#3498db"))
                 .AddField($"Server name", $"{ctx.Guild.Name} [{ctx.Guild.Id}]")
-                .AddField($"Server owner", $@"{ctx.Guild.Owner.Mention} [{ctx.Guild.Owner.Id}]")
+                .AddField($"Server owner", $@"<@{ctx.Guild.OwnerId}> [{ctx.Guild.OwnerId}]")
                 .AddField($"Members", $"```{ctx.Guild.Members.Count}```", true)
                 .AddField($"Text Channels",
-                    $"```{ctx.Guild.Channels.Values.Count(chn => chn.Type == ChannelType.Text)}```", true)
+                    $"```{ctx.Guild.Channels.Values.Count(chn => chn.Type == DiscordChannelType.Text)}```", true)
                 .AddField($"Voice Channels",
-                    $"```{ctx.Guild.Channels.Values.Count(chn => chn.Type == ChannelType.Voice)}```", true)
+                    $"```{ctx.Guild.Channels.Values.Count(chn => chn.Type == DiscordChannelType.Voice)}```", true)
                 .AddField($"Text Channels", $"```{textChannels}```")
                 .AddField($"Voice Channels", $"```{voiceChannels}```")
-                .AddField($"AFK-channel", $"```{ctx.Guild.AfkChannel.Name} [{ctx.Guild.AfkChannel.Id}]```")
+                .AddField($"AFK-channel", afkChannel == null ? "```None```" : $"```{afkChannel.Name} [{afkChannel.Id}]```")
                 .AddField($"Total Roles", $"```{ctx.Guild.Roles.Count}```", true)
                 .AddField($"Roles", $"```{roles}```")
                 .WithThumbnail($"{ctx.Guild.IconUrl}");
@@ -139,7 +140,7 @@ namespace Shimakaze
                 string games = null;
                 foreach (var act in member.Presence.Activities)
                 {
-                    if (act.ActivityType is ActivityType.Custom)
+                    if (act.ActivityType is DiscordActivityType.Custom)
                     {
                         continue;
                     }
@@ -148,12 +149,12 @@ namespace Shimakaze
                     // Should a C style switch not have this problem it could be more elegant, if verbose af.
                     _ = act.ActivityType switch
                     {
-                        ActivityType.Watching => userInfo
+                        DiscordActivityType.Watching => userInfo
                             .AddField($"Watching", $"```{act.Name}```").ToString(),
-                        ActivityType.ListeningTo => userInfo
+                        DiscordActivityType.ListeningTo => userInfo
                             .AddField($"Listening to", $"```{act.Name}```").ToString(),
-                        ActivityType.Playing => games += $"```{act.Name}```",
-                        ActivityType.Streaming => streams += $"```{act.RichPresence.Details}```\n{act.StreamUrl}",
+                        DiscordActivityType.Playing => games += $"```{act.Name}```",
+                        DiscordActivityType.Streaming => streams += $"```{act.RichPresence.Details}```\n{act.StreamUrl}",
                         _ => throw new NotImplementedException()
                     };
                 }
@@ -216,7 +217,7 @@ namespace Shimakaze
         [SlashCommand("ping", "I'll reply to you with pong!")]
         public async Task Ping(InteractionContext ctx)
         {
-            await ctx.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource, new DiscordInteractionResponseBuilder().WithContent("Pong!"));
+            await ctx.CreateResponseAsync(DiscordInteractionResponseType.ChannelMessageWithSource, new DiscordInteractionResponseBuilder().WithContent("Pong!"));
             var message = await ctx.GetOriginalResponseAsync();
             await message.ModifyAsync("Pong! Bottom text");
         }

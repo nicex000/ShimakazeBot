@@ -1,7 +1,8 @@
 using System;
 using DSharpPlus;
 using DSharpPlus.Entities;
-using DSharpPlus.Lavalink;
+// #OldShimaVoice
+// using DSharpPlus.Lavalink;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -52,8 +53,9 @@ namespace Shimakaze
 
         public static Events events = new Events();
 
-        public static LavalinkNodeConnection lvn;
-        public static Dictionary<DiscordGuild, GuildPlayer> playlists = new Dictionary<DiscordGuild, GuildPlayer>();
+        // #OldShimaVoice
+        // public static LavalinkNodeConnection lvn;
+        // public static Dictionary<DiscordGuild, GuildPlayer> playlists = new Dictionary<DiscordGuild, GuildPlayer>();
         public static string SpotifyToken;
 
         public static int DailyFCount = 0;

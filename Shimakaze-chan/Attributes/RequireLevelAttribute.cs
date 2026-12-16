@@ -34,7 +34,7 @@ namespace Shimakaze.Attributes
                 UserLevels.GetMemberLevel(ctx.Member) : 
                 UserLevels.GetLevel(ctx.User.Id, ctx.Guild.Id);
 
-            if (ctx.Member == ctx.Guild.Owner && userLevel < (int)ShimaConsts.UserPermissionLevel.DEFAULT_SERVER_OWNER)
+            if (ctx.Member?.IsOwner == true && userLevel < (int)ShimaConsts.UserPermissionLevel.DEFAULT_SERVER_OWNER)
             {
                 userLevel = (int)ShimaConsts.UserPermissionLevel.DEFAULT_SERVER_OWNER;
             }

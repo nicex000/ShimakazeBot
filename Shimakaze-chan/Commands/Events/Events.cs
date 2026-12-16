@@ -13,15 +13,14 @@ namespace Shimakaze
     {
         private DateTime socketCloseTime = new DateTime(0);
         private EventTimers timers = new EventTimers();
-        public void LoadEvents()
+        public void RegisterHandlers(EventHandlingBuilder handlers)
         {
-            ShimakazeBot.Client.Ready += DiscordReady;
-            ShimakazeBot.Client.Resumed += DiscordResumed;
-
-            ShimakazeBot.Client.PresenceUpdated += UserPresenceUpdated;
-
-            ShimakazeBot.Client.SocketClosed += SocketClosed;
-            ShimakazeBot.Client.SocketErrored += SocketErrored;
+            handlers
+                .HandleSessionCreated(DiscordReady)
+                .HandleSessionResumed(DiscordResumed)
+                .HandlePresenceUpdated(UserPresenceUpdated)
+                .HandleSocketClosed(SocketClosed)
+                .HandleZombied(SocketZombied);
         }
 
         public async Task<int> AddTimerEvent(CommandContext ctx, EventType type, string message, DateTime eventTime,
@@ -45,18 +44,18 @@ namespace Shimakaze
             timers.InitializeSpotifyReset(expiry);
         }
 
-        private Task SocketClosed(DiscordClient client, SocketCloseEventArgs e)
+        private Task SocketClosed(DiscordClient client, SocketClosedEventArgs e)
         {
             socketCloseTime = DateTime.Now;
             return Task.CompletedTask;
         }
-        private Task SocketErrored(DiscordClient client, SocketErrorEventArgs e)
+        private Task SocketZombied(DiscordClient client, ZombiedEventArgs e)
         {
             socketCloseTime = socketCloseTime.Ticks == 0 ? DateTime.Now : socketCloseTime;
             return Task.CompletedTask;
         }
 
-        private async Task DiscordReady(DiscordClient client, ReadyEventArgs e)
+        private async Task DiscordReady(DiscordClient client, SessionCreatedEventArgs e)
         {
             ShimakazeBot.Client.Logger.Log(LogLevel.Information,
                 LogSources.LAUNCHTIME_EVENT,
@@ -66,13 +65,13 @@ namespace Shimakaze
 
             await ShimakazeBot.Client.UpdateStatusAsync(
                 new DiscordActivity("out for abyssals with Rensouhou-chan",
-                ActivityType.Watching),
-                UserStatus.Online);
+                DiscordActivityType.Watching),
+                DiscordUserStatus.Online);
 
             timers.InitializeTimers();
         }
 
-        private Task DiscordResumed(DiscordClient client, ReadyEventArgs e)
+        private Task DiscordResumed(DiscordClient client, SessionResumedEventArgs e)
         {
             ShimakazeBot.Client.Logger.Log(LogLevel.Information,
                 LogSources.WEBSOCKET_EVENT,
@@ -82,7 +81,7 @@ namespace Shimakaze
             return Task.CompletedTask;
         }
 
-        private async Task UserPresenceUpdated(DiscordClient client, PresenceUpdateEventArgs e)
+        private async Task UserPresenceUpdated(DiscordClient client, PresenceUpdatedEventArgs e)
         {
             bool streamStatusChanged = false;
             bool startedStreaming = false;
@@ -91,19 +90,19 @@ namespace Shimakaze
 
             //check if status changed
             if (activitiesBefore?.FirstOrDefault(activity =>
-                activity.ActivityType == ActivityType.Streaming) != null)
+                activity.ActivityType == DiscordActivityType.Streaming) != null)
             {
                 if (activitiesAfter?.FirstOrDefault(activity =>
-                    activity.ActivityType == ActivityType.Streaming) == null)
+                    activity.ActivityType == DiscordActivityType.Streaming) == null)
                 {
                     streamStatusChanged = true;
                 }
             }
             else if (activitiesAfter?.FirstOrDefault(activity =>
-                     activity.ActivityType == ActivityType.Streaming) != null)
+                     activity.ActivityType == DiscordActivityType.Streaming) != null)
             {
                 if (activitiesBefore?.FirstOrDefault(activity =>
-                    activity.ActivityType == ActivityType.Streaming) == null)
+                    activity.ActivityType == DiscordActivityType.Streaming) == null)
                 {
                     streamStatusChanged = true;
                     startedStreaming = true;
@@ -128,7 +127,7 @@ namespace Shimakaze
                 {
                     if (Utils.MemberHasPermissions(
                         guild.Value.Members[ShimakazeBot.Client.CurrentUser.Id],
-                        Permissions.ManageRoles))
+                        DiscordPermission.ManageRoles))
                     {
                         return true;
                     }

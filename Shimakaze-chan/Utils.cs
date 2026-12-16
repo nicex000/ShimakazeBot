@@ -42,7 +42,7 @@ namespace Shimakaze
             DiscordInteractionResponseBuilder interactionBuilder = 
                 new DiscordInteractionResponseBuilder(messageBuilder);
 
-            await ctx.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource, interactionBuilder);
+            await ctx.CreateResponseAsync(DiscordInteractionResponseType.ChannelMessageWithSource, interactionBuilder);
         }
         public static async Task<DiscordMessage> SendSanitizedMessageAsync(
             DiscordChannel channel, string content = null, DiscordEmbed embed = null,
@@ -124,11 +124,11 @@ namespace Shimakaze
 
     class Utils
     {
-        public static bool MemberHasPermissions(DiscordMember member, Permissions permissions)
+        public static bool MemberHasPermissions(DiscordMember member, DiscordPermission permission)
         {
             foreach (var role in member.Roles)
             {
-                if (role.CheckPermission(permissions) == PermissionLevel.Allowed)
+                if (role.CheckPermission(permission) == DiscordPermissionLevel.Allowed)
                 {
                     return true;
                 }
@@ -190,7 +190,7 @@ namespace Shimakaze
 
             if (color == null && ctx.Guild != null && ctx.Guild.Members.ContainsKey(author.Id))
             {
-                color = ctx.Guild.Members[author.Id].Color;
+                color = ctx.Guild.Members[author.Id].Color.PrimaryColor;
             }
             return BaseEmbedBuilder(ctx,
                 (ctx.Guild == null || !ctx.Guild.Members.ContainsKey(author.Id)) ?
@@ -212,7 +212,7 @@ namespace Shimakaze
             {
                 color = ctx.Guild == null ?
                     new DiscordColor(ThreadSafeRandom.ThisThreadsRandom.Next(0, 16777216)) :
-                        ctx.Guild.Members[ShimakazeBot.Client.CurrentUser.Id].Color;
+                        ctx.Guild.Members[ShimakazeBot.Client.CurrentUser.Id].Color.PrimaryColor;
             }
 
             DiscordEmbedBuilder baseEmbedBuilder = new DiscordEmbedBuilder()

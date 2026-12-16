@@ -22,7 +22,7 @@ namespace Shimakaze
                 {
                     ShimakazeBot.StreamingEnabledGuilds.Remove(ctx.Guild.Id);
                     ShimakazeBot.DbCtx.StreamingGuild.RemoveRange(
-                        ShimakazeBot.DbCtx.StreamingGuild.Where(g => g.GuildId == ctx.Guild.Id));
+                        ShimakazeBot.DbCtx.StreamingGuild.AsQueryable().Where(g => g.GuildId == ctx.Guild.Id));
                     await ShimakazeBot.DbCtx.SaveChangesAsync();
                     await CTX.RespondSanitizedAsync(ctx, "Streaming role configuration removed.");
                 }
@@ -99,7 +99,7 @@ namespace Shimakaze
                 {
                     ShimakazeBot.CustomPrefixes.Remove(ctx.Guild.Id);
                     ShimakazeBot.DbCtx.GuildPrefix.RemoveRange(
-                        ShimakazeBot.DbCtx.GuildPrefix.Where(p => p.GuildId == ctx.Guild.Id));
+                        ShimakazeBot.DbCtx.GuildPrefix.AsQueryable().Where(p => p.GuildId == ctx.Guild.Id));
                     await ShimakazeBot.DbCtx.SaveChangesAsync();
                     await CTX.RespondSanitizedAsync(ctx, $"Prefix reset to default: **{ShimakazeBot.DefaultPrefix}**");
                 }
@@ -196,7 +196,7 @@ namespace Shimakaze
                 {
                     ShimakazeBot.SelfAssignRoleLimit.Remove(ctx.Guild.Id);
                     ShimakazeBot.DbCtx.GuildSelfAssign.RemoveRange(
-                        ShimakazeBot.DbCtx.GuildSelfAssign.Where(p => p.GuildId == ctx.Guild.Id));
+                        ShimakazeBot.DbCtx.GuildSelfAssign.AsQueryable().Where(p => p.GuildId == ctx.Guild.Id));
                     await ShimakazeBot.DbCtx.SaveChangesAsync();
                     await CTX.RespondSanitizedAsync(ctx, "Successfully removed the configuration.");
                 }

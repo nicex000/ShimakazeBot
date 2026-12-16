@@ -1,4 +1,5 @@
 ﻿using DSharpPlus;
+using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
 using System;
 using System.Linq;
@@ -40,13 +41,13 @@ namespace Shimakaze.Attributes
                 return false;
             }
 
-            if (user.Id == ctx.Guild.Owner.Id || app.Owners.Any(x => x.Id == ctx.User.Id))
+            if (user.IsOwner || app.Owners.Any(x => x.Id == ctx.User.Id))
             {
                 return true;
             }
 
-            var pUser = ctx.Channel.PermissionsFor(user);
-            if ((pUser & Permissions.Administrator) != 0)
+            var pUser = user.PermissionsIn(ctx.Channel);
+            if (pUser.HasPermission(DiscordPermission.Administrator))
             {
                 return true;
             }

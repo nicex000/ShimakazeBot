@@ -28,10 +28,6 @@ namespace Shimakaze.Logger
             if (_isDisposed)
                 throw new InvalidOperationException("This logger provider is already disposed.");
 
-            if (categoryName != typeof(BaseDiscordClient).FullName)
-                throw new ArgumentException("This provider can only provide instances of loggers for " +
-                    $"{typeof(BaseDiscordClient).FullName}.", nameof(categoryName));
-
             return new ShimaLogger(MinimumLevel, TimestampFormat);
         }
 

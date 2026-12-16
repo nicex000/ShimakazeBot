@@ -1,4 +1,5 @@
 ﻿using DSharpPlus;
+using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
 using System;
 using System.Threading.Tasks;
@@ -8,12 +9,12 @@ namespace Shimakaze.Attributes
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
     class RequireBotPermissionsAttribute : SlashCheckBaseAttribute
     {
-        public Permissions permissions;
+        public DiscordPermission permission;
         public string failMessage;
 
-        public RequireBotPermissionsAttribute(Permissions permissions, string failMessage = "")
+        public RequireBotPermissionsAttribute(DiscordPermission permission, string failMessage = "")
         {
-            this.permissions = permissions;
+            this.permission = permission;
             this.failMessage = failMessage;
         }
 
@@ -31,13 +32,13 @@ namespace Shimakaze.Attributes
                 return false;
             }
 
-            var pBot = ctx.Channel.PermissionsFor(bot);
-            var botSuccess = (pBot & Permissions.Administrator) != 0 || (pBot & permissions) == permissions;
+            var pBot = bot.PermissionsIn(ctx.Channel);
+            var botSuccess = pBot.HasPermission(DiscordPermission.Administrator) || pBot.HasPermission(permission);
 
             if (!botSuccess && string.IsNullOrWhiteSpace(failMessage))
             {
                 failMessage = $"**Permissions missing for {bot.DisplayName}:** " +
-                    $"{((pBot & permissions) ^ permissions).ToPermissionString()}";
+                    $"{permission.ToStringFast()}";
             }
 
             if (!botSuccess) await SCTX.RespondSanitizedAsync(ctx, failMessage);

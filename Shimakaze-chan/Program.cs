@@ -3,7 +3,8 @@ using System.Threading.Tasks;
 using DSharpPlus;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.Entities;
-using DSharpPlus.Lavalink;
+// #OldShimaVoice
+// using DSharpPlus.Lavalink;
 using DSharpPlus.SlashCommands;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -59,20 +60,6 @@ namespace Shimakaze
                 throw new System.ArgumentNullException("", "Config ain't set up properly (:");
             }
 
-            ShimaLoggerFactory loggerFactory = new ShimaLoggerFactory();
-            loggerFactory.AddProvider(new ShimaLoggerProvider());
-
-            ShimakazeBot.Client = new DiscordClient(new DiscordConfiguration
-            {
-                Token = ShimakazeBot.Config.settings.isTest ?
-                        ShimakazeBot.Config.settings.testToken :
-                        ShimakazeBot.Config.settings.liveToken,
-                TokenType = TokenType.Bot,
-                MinimumLogLevel = LogLevel.Information,
-                LoggerFactory = loggerFactory,
-                Intents = DiscordIntents.All
-            });
-            
             ShimakazeBot.DbCtx = new ShimaContext();
 
             await ShimakazeBot.DbCtx.Database.MigrateAsync();
@@ -82,15 +69,31 @@ namespace Shimakaze
             ShimakazeBot.FetchSelfAssignLimits();
             ShimakazeBot.FetchPermissionLevels();
 
-            SlashCommandsExtension slashCommandsExtension = ShimakazeBot.Client.UseSlashCommands();
-            slashCommandsExtension.RegisterCommands<DebugCommands>();
-            // slashCommandsExtension.RegisterCommands<InfoCommands>();
-            // slashCommandsExtension.RegisterCommands<GeneralCommands>();
-            // slashCommandsExtension.RegisterCommands<FunCommands>();
-            // slashCommandsExtension.RegisterCommands<VoiceCommands>();
-            // slashCommandsExtension.RegisterCommands<CustomizationCommands>();
-            slashCommandsExtension.RegisterCommands<ManagementCommands>();
-            // slashCommandsExtension.RegisterCommands<EventCommands>();
+            DiscordClientBuilder builder = DiscordClientBuilder.CreateDefault(
+                ShimakazeBot.Config.settings.isTest ?
+                    ShimakazeBot.Config.settings.testToken :
+                    ShimakazeBot.Config.settings.liveToken,
+                DiscordIntents.All);
+
+            builder.DisableDefaultLogging();
+            builder.ConfigureLogging(logging => logging
+                .AddProvider(new ShimaLoggerProvider())
+                .SetMinimumLevel(LogLevel.Information));
+
+            builder.ConfigureEventHandlers(ShimakazeBot.events.RegisterHandlers);
+
+            builder.UseSlashCommands(slashCommandsExtension =>
+            {
+                slashCommandsExtension.RegisterCommands<DebugCommands>();
+                // slashCommandsExtension.RegisterCommands<InfoCommands>();
+                // slashCommandsExtension.RegisterCommands<GeneralCommands>();
+                // slashCommandsExtension.RegisterCommands<FunCommands>();
+                // #OldShimaVoice
+                // slashCommandsExtension.RegisterCommands<VoiceCommands>();
+                // slashCommandsExtension.RegisterCommands<CustomizationCommands>();
+                slashCommandsExtension.RegisterCommands<ManagementCommands>();
+                // slashCommandsExtension.RegisterCommands<EventCommands>();
+            });
 
             CommandsNextConfiguration commandConfig = new CommandsNextConfiguration
             {
@@ -110,12 +113,15 @@ namespace Shimakaze
                 }
             };
 
-            CommandsNextExtension commandsNextExtension = ShimakazeBot.Client.UseCommandsNext(commandConfig);
-           // commandsNextExtension.RegisterCommands<ManagementCommands>();
+            builder.UseCommandsNext(commandsNextExtension =>
+            {
+                // commandsNextExtension.RegisterCommands<ManagementCommands>();
+            }, commandConfig);
 
-            ShimakazeBot.Client.UseLavalink();
-           
-            ShimakazeBot.events.LoadEvents();
+            // #OldShimaVoice
+            // ShimakazeBot.Client.UseLavalink();
+
+            ShimakazeBot.Client = builder.Build();
 
             await ShimakazeBot.Client.ConnectAsync();
             await Task.Delay(-1);

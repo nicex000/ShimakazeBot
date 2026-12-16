@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using Shimakaze;
 
+#nullable disable
+
 namespace Shimakaze_chan.Migrations
 {
     [DbContext(typeof(ShimaContext))]
@@ -15,9 +17,10 @@ namespace Shimakaze_chan.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn)
-                .HasAnnotation("ProductVersion", "3.1.6")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
+
+            NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("GuildJoin", b =>
                 {
@@ -40,8 +43,8 @@ namespace Shimakaze_chan.Migrations
                         .HasColumnType("numeric(20,0)");
 
                     b.Property<string>("Prefix")
-                        .HasColumnType("character varying(16)")
-                        .HasMaxLength(16);
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.HasKey("GuildId");
 
@@ -66,21 +69,22 @@ namespace Shimakaze_chan.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("GuildId")
                         .HasColumnType("numeric(20,0)");
 
                     b.Property<DateTime>("TimeStamp")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("UserId")
                         .HasColumnType("numeric(20,0)");
 
                     b.Property<string>("WarnMessage")
-                        .HasColumnType("character varying(2000)")
-                        .HasMaxLength(2000);
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.HasKey("Id");
 
@@ -90,8 +94,8 @@ namespace Shimakaze_chan.Migrations
             modelBuilder.Entity("ShimaGeneric", b =>
                 {
                     b.Property<string>("Key")
-                        .HasColumnType("character varying(200)")
-                        .HasMaxLength(200);
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Value")
                         .HasColumnType("text");
@@ -119,24 +123,25 @@ namespace Shimakaze_chan.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("ChannelId")
                         .HasColumnType("numeric(20,0)");
 
                     b.Property<DateTime>("EventTime")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
-                    b.Property<decimal[]>("MentionRoleIdList")
-                        .HasColumnType("numeric[]");
+                    b.PrimitiveCollection<decimal[]>("MentionRoleIdList")
+                        .HasColumnType("numeric(20,0)[]");
 
-                    b.Property<decimal[]>("MentionUserIdList")
-                        .HasColumnType("numeric[]");
+                    b.PrimitiveCollection<decimal[]>("MentionUserIdList")
+                        .HasColumnType("numeric(20,0)[]");
 
                     b.Property<string>("Message")
-                        .HasColumnType("character varying(2000)")
-                        .HasMaxLength(2000);
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<int>("Type")
                         .HasColumnType("integer");
@@ -153,8 +158,9 @@ namespace Shimakaze_chan.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("GuildId")
                         .HasColumnType("numeric(20,0)");

@@ -121,7 +121,7 @@ namespace Shimakaze
                             ShimakazeBot.UserLevelList.Remove(userId);
                         }
                         ShimakazeBot.DbCtx.UserPermissionLevel.RemoveRange(
-                            ShimakazeBot.DbCtx.UserPermissionLevel.Where(g => g.Id == levelItem.keyId));
+                            ShimakazeBot.DbCtx.UserPermissionLevel.AsQueryable().Where(g => g.Id == levelItem.keyId));
                         await ShimakazeBot.DbCtx.SaveChangesAsync();
 
                     }

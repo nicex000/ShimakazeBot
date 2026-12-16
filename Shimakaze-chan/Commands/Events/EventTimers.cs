@@ -73,7 +73,7 @@ namespace Shimakaze
             }
 
             ShimakazeBot.DbCtx.TimedEvents.RemoveRange(
-              ShimakazeBot.DbCtx.TimedEvents.Where(tE => tE.Id == id));
+              ShimakazeBot.DbCtx.TimedEvents.AsQueryable().Where(tE => tE.Id == id));
             await ShimakazeBot.DbCtx.SaveChangesAsync();
             return true;
         }
@@ -194,7 +194,7 @@ namespace Shimakaze
             await CTX.SendSanitizedMessageAsync(channel, mentionString, false, embedBuilder);
 
             ShimakazeBot.DbCtx.TimedEvents.RemoveRange(
-               ShimakazeBot.DbCtx.TimedEvents.Where(tE => tE.Id == tEvent.dbEvent.Id));
+               ShimakazeBot.DbCtx.TimedEvents.AsQueryable().Where(tE => tE.Id == tEvent.dbEvent.Id));
             await ShimakazeBot.DbCtx.SaveChangesAsync();
         }
     }

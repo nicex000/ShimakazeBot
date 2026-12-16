@@ -16,7 +16,7 @@ namespace Shimakaze
         [SlashCommand("shimasay", ":)")]
         [RequireShimaTeam]
         public async Task ShimaSay(InteractionContext ctx, 
-            [Option("ch", ":)")][ChannelTypes(ChannelType.Text)] DiscordChannel channel = null,
+            [Option("ch", ":)")][ChannelTypes(DiscordChannelType.Text)] DiscordChannel channel = null,
             [Option("message", ":)")] string fullMessage = "")
         {
             if (fullMessage.Length == 0)
@@ -165,21 +165,21 @@ namespace Shimakaze
         }
 
         [SlashCommand("addrole", "):")]
-        [Attributes.RequireBotPermissions(Permissions.ManageRoles, "I don't have enough permissions to do this!")]
+        [Attributes.RequireBotPermissions(DiscordPermission.ManageRoles, "I don't have enough permissions to do this!")]
         public async Task AddRole(InteractionContext ctx, [Option("role", "):")] DiscordRole role)
         {
             await SetRole(ctx, role);
         }
 
         [SlashCommand("removerole", "):")]
-        [Attributes.RequireBotPermissions(Permissions.ManageRoles, "I don't have enough permissions to do this!")]
+        [Attributes.RequireBotPermissions(DiscordPermission.ManageRoles, "I don't have enough permissions to do this!")]
         public async Task RemoveRole(InteractionContext ctx, [Option("role", "):")] DiscordRole role)
         {
             await SetRole(ctx, role, false);
         }
 
         [Command("purge")]
-         [Attributes.RequirePermissions(Permissions.ManageMessages)]
+         [Attributes.RequirePermissions(DiscordPermission.ManageMessages)]
          [Description("Usage: purge amount <[user]>")]
          public async Task Purge(CommandContext ctx, [RemainingText] string suffix)
          {
@@ -223,8 +223,8 @@ namespace Shimakaze
                  List<DiscordMessage> messagesToDelete = new List<DiscordMessage>();
                  do
                  {
-                     readMessages = (await ctx.Channel.GetMessagesBeforeAsync(
-                         earliestMessage.Id, ShimaConsts.MaxMessageHistoryLoadCount)).ToList();
+                     readMessages = await ctx.Channel.GetMessagesBeforeAsync(
+                         earliestMessage.Id, ShimaConsts.MaxMessageHistoryLoadCount).ToListAsync();
                      if (readMessages.Count > 0)
                      {
                          earliestMessage = readMessages.Last();
@@ -255,7 +255,7 @@ namespace Shimakaze
                 try
                  {
                     await ctx.Channel.DeleteMessagesAsync(
-                         await ctx.Channel.GetMessagesBeforeAsync(ctx.Message.Id, purgeAmount));
+                         ctx.Channel.GetMessagesBeforeAsync(ctx.Message.Id, purgeAmount));
                  }
                  catch (Exception ex)
                  {
@@ -301,7 +301,7 @@ namespace Shimakaze
              }
              if (ctx.Guild.Members.ContainsKey(userIds[0]))
              {
-                 ShimakazeBot.DbCtx.GuildWarn.RemoveRange(ShimakazeBot.DbCtx.GuildWarn.Where(g =>
+                 ShimakazeBot.DbCtx.GuildWarn.RemoveRange(ShimakazeBot.DbCtx.GuildWarn.AsQueryable().Where(g =>
                      g.UserId == userIds[0] && g.GuildId == ctx.Guild.Id));
 
                  await CTX.RespondSanitizedAsync(ctx, "Successfully removed all warnsings for " +
@@ -347,9 +347,9 @@ namespace Shimakaze
                  DiscordEmbedBuilder warnEmbed = Utils.BaseEmbedBuilder(ctx,
                      $"Warnings for {ctx.Guild.Members[userIds[0]].DisplayName} ({userIds[0]})",
                      ctx.Guild.Members[userIds[0]].AvatarUrl,
-                     null, ctx.Guild.Members[userIds[0]].Color);
+                     null, ctx.Guild.Members[userIds[0]].Color.PrimaryColor);
 
-                 var warns = ShimakazeBot.DbCtx.GuildWarn.Where(g =>
+                 var warns = ShimakazeBot.DbCtx.GuildWarn.AsQueryable().Where(g =>
                          g.UserId == userIds[0] && g.GuildId == ctx.Guild.Id
                      ).ToList();
 
@@ -381,7 +381,7 @@ namespace Shimakaze
          }
 
          [Command("setnickname")]
-         [Attributes.RequireBotPermissions(Permissions.ChangeNickname,
+         [Attributes.RequireBotPermissions(DiscordPermission.ChangeNickname,
              "The server won't let me change my nickname :(")]
          [RequireAdmin("Only a server admin can use this command.", true)]
          [Aliases("setnick", "changenickname", "changenick")]
@@ -530,7 +530,7 @@ namespace Shimakaze
                      embed = Utils.BaseEmbedBuilder(ctx,
                              $"Added new warning for {exMember.DisplayName} ({userToModerate})",
                              exMember.AvatarUrl,
-                             null, exMember.Color, $"warning ID: {warn.Id}");
+                             null, exMember.Color.PrimaryColor, $"warning ID: {warn.Id}");
                      if (!string.IsNullOrWhiteSpace(message))
                      {
                          embed.AddField("Message", message);
@@ -545,7 +545,7 @@ namespace Shimakaze
 
                          embed = Utils.BaseEmbedBuilder(ctx,
                              $"Kicked {exMember.DisplayName} ({userToModerate})",
-                             exMember.AvatarUrl, null, exMember.Color);
+                             exMember.AvatarUrl, null, exMember.Color.PrimaryColor);
                          if (!string.IsNullOrWhiteSpace(message))
                          {
                              embed.AddField("Reason", message);
@@ -562,11 +562,11 @@ namespace Shimakaze
                  case ShimaConsts.ModerationType.BAN:
                      try
                      {
-                         await exMember.BanAsync(0, message);
+                         await exMember.BanAsync(TimeSpan.Zero, message);
 
                          embed = Utils.BaseEmbedBuilder(ctx,
                                 $"Banned {exMember.DisplayName} ({userToModerate})",
-                                exMember.AvatarUrl, null, exMember.Color);
+                                exMember.AvatarUrl, null, exMember.Color.PrimaryColor);
                          if (!string.IsNullOrWhiteSpace(message))
                          {
                              embed.AddField("Reason", message);
