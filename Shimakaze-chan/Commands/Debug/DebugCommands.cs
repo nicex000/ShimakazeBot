@@ -1,73 +1,73 @@
-﻿using DSharpPlus.CommandsNext.Attributes;
-using DSharpPlus.CommandsNext;
-using System.Linq;
+using System.ComponentModel;
 using System.Threading.Tasks;
-using DSharpPlus;
-using System.Collections.Generic;
+using DSharpPlus.Commands;
 using DSharpPlus.Entities;
-using DSharpPlus.SlashCommands;
-using DSharpPlus.SlashCommands.Attributes;
+using Shimakaze.Attributes;
 
 namespace Shimakaze
 {
-    class DebugCommands : Commands
+    class DebugCommands
     {
-        [SlashCommand("channelinfo", "Gets some debug info about user manage messages permissions for channel and server")]
-        public async Task GetChannelInfo(InteractionContext ctx)
+        [Command("channelinfo")]
+        [Description("Gets some debug info about user manage messages permissions for channel and server")]
+        [CannotBeUsedInDM]
+        public async Task GetChannelInfo(CommandContext ctx)
         {
-            await SCTX.RespondSanitizedAsync(ctx, $"Channel id: {ctx.Channel.Id}\n" + 
+            await CTX.RespondSanitizedAsync(ctx, $"Channel id: {ctx.Channel.Id}\n" + 
                 $"Server manage messages perms:" +
                 $"{ctx.Member.Guild.Permissions?.HasPermission(DiscordPermission.ManageMessages) ?? false}\n" +
                 $"Channel manage messages perms:" +
                 $"{ctx.Member.PermissionsIn(ctx.Channel).HasPermission(DiscordPermission.ManageMessages)}");
         }
 
-        [SlashCommand("debug", "Enables or disables debug mode")]
-        [Attributes.RequireAdmin]
-        public async Task DebugMode(InteractionContext ctx,
-            [Option("Enable", "true to enable")] bool enable = true)
+        [Command("debug")]
+        [Description("Enables or disables debug mode")]
+        [RequireAdmin]
+        public async Task DebugMode(CommandContext ctx,
+            [Parameter("enable")][Description("true to enable")] bool enable = true)
         {
-            bool toRemove = ShimakazeBot.guildDebugMode.Contains(ctx.Guild.Id);
-            if (toRemove && !enable)
+            if (!enable)
             {
                 ShimakazeBot.guildDebugMode.Remove(ctx.Guild.Id);
             }
-            else if (enable)
+            else if (!ShimakazeBot.guildDebugMode.Contains(ctx.Guild.Id))
             {
                 ShimakazeBot.guildDebugMode.Add(ctx.Guild.Id);
             }
 
-            await SCTX.RespondSanitizedAsync(ctx, "スーパーデバッグモード" + 
+            await CTX.RespondSanitizedAsync(ctx, "スーパーデバッグモード" + 
                 $" **{(enable ? "enabled" : "disabled")}**" +
                 $" for {ctx.Guild.Name} ({ctx.Guild.Id})") ;
         }
         #region Aliases
-        [SlashCommand("supadebug", "Enables or disables debug mode")]
-        [Attributes.RequireAdmin]
-        public async Task DebugMode_supadebug(InteractionContext ctx,
-            [Option("Enable", "true to enable")] bool enable = true)
+        [Command("supadebug")]
+        [Description("Enables or disables debug mode")]
+        [RequireAdmin]
+        public async Task DebugMode_supadebug(CommandContext ctx,
+            [Parameter("enable")][Description("true to enable")] bool enable = true)
         {
             await this.DebugMode(ctx, enable);
         }
 
-        [SlashCommand("スーパーデバッグモード", "Enables or disables debug mode")]
-        [Attributes.RequireAdmin]
-        public async Task DebugMode_jp(InteractionContext ctx,
-            [Option("Enable", "true to enable")] bool enable = true)
+        [Command("スーパーデバッグモード")]
+        [Description("Enables or disables debug mode")]
+        [RequireAdmin]
+        public async Task DebugMode_jp(CommandContext ctx,
+            [Parameter("enable")][Description("true to enable")] bool enable = true)
         {
             await this.DebugMode(ctx, enable);
         }
         #endregion
 
 
-        [SlashCommand("debugchannel", "Enables or disables the debug channel")]
-        [Attributes.RequireShimaTeam]
-        //[Aliases("debugflag")]
-        public async Task SetDebugChannel(InteractionContext ctx, 
-            [Option("Enable", "true to enable")] bool enable = true)
+        [Command("debugchannel")]
+        [Description("Enables or disables the debug channel")]
+        [RequireShimaTeam]
+        public async Task SetDebugChannel(CommandContext ctx, 
+            [Parameter("enable")][Description("true to enable")] bool enable = true)
         {
             ShimakazeBot.shouldSendToDebugRoom = enable;
-            await SCTX.RespondSanitizedAsync(ctx, "Shima debug channel **" +
+            await CTX.RespondSanitizedAsync(ctx, "Shima debug channel **" +
                 $"{(ShimakazeBot.shouldSendToDebugRoom ? "enabled" : "disabled")}**");
         }
 

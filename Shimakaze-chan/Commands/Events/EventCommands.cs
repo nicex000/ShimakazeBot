@@ -1,46 +1,85 @@
-﻿using DSharpPlus.CommandsNext;
-using DSharpPlus.CommandsNext.Attributes;
-using DSharpPlus.Entities;
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.ArgumentModifiers;
+using DSharpPlus.Entities;
 
 namespace Shimakaze
 {
-    class EventCommands : Commands
+    // Command groups (classes with [Command]) have to be registered on their own in Program.cs:
+    // DSharpPlus doesn't look for nested groups inside a plain command class like EventCommands.
+
+    [Command("addreminder")]
+    [Description("Reminds you about something later.")]
+    class AddReminderCommands
     {
-        [Command("addreminder")]
-        [Aliases("remindme", "reminder", "makereminder")]
-        [Description("Usage: reminder date <time> <message>" +
-                     "\ndate format is `d-M-y` (or a single number for in x days)," +
-                     "\ntime format is `H:m:s` (or a single number for in x minutes).")]
-        public async Task AddReminder(CommandContext ctx, [RemainingText] string suffix)
+        [Command("in")]
+        [Description("Reminds you after a set amount of time.")]
+        public async Task In(CommandContext ctx,
+            [Parameter("duration")][Description(EventCommands.DurationDescription)] ShimaDuration duration,
+            [Parameter("message")][Description(EventCommands.ReminderMessageDescription)] string message = "")
         {
-            await AddEventAsync(ctx, suffix, EventType.REMINDER);
+            await EventCommands.AddEventAsync(ctx, EventCommands.TimeFromNow(duration.Value), message, null,
+                EventType.REMINDER);
         }
 
-        [Command("addevent")]
-        [Aliases("createevent", "newevent", "makeevent")]
-        [Description("Usage: reminder date <time> <channel> <message>" +
-                     "\ndate format is `d-M-y` (or a single number for in x days)," +
-                     "\ntime format is `H:m:s` (or a single number for in x minutes).")]
-        public async Task AddEvent(CommandContext ctx, [RemainingText] string suffix)
+        [Command("at")]
+        [Description("Reminds you at a set date and time.")]
+        public async Task At(CommandContext ctx,
+            [Parameter("time")][Description(EventCommands.TimeDescription)] DateTimeOffset time,
+            [Parameter("message")][Description(EventCommands.ReminderMessageDescription)] string message = "")
         {
-            await AddEventAsync(ctx, suffix, EventType.EVENT);
+            await EventCommands.AddEventAsync(ctx, time.UtcDateTime, message, null, EventType.REMINDER);
         }
+    }
+
+    [Command("addevent")]
+    [Description("Announces an event later, in this channel or another one.")]
+    class AddEventCommands
+    {
+        [Command("in")]
+        [Description("Announces an event after a set amount of time.")]
+        public async Task In(CommandContext ctx,
+            [Parameter("duration")][Description(EventCommands.DurationDescription)] ShimaDuration duration,
+            [Parameter("message")][Description(EventCommands.EventMessageDescription)] string message = "",
+            [Parameter("channel")][Description(EventCommands.ChannelDescription)]
+            [ChannelTypes(DiscordChannelType.Text)] DiscordChannel channel = null)
+        {
+            await EventCommands.AddEventAsync(ctx, EventCommands.TimeFromNow(duration.Value), message, channel,
+                EventType.EVENT);
+        }
+
+        [Command("at")]
+        [Description("Announces an event at a set date and time.")]
+        public async Task At(CommandContext ctx,
+            [Parameter("time")][Description(EventCommands.TimeDescription)] DateTimeOffset time,
+            [Parameter("message")][Description(EventCommands.EventMessageDescription)] string message = "",
+            [Parameter("channel")][Description(EventCommands.ChannelDescription)]
+            [ChannelTypes(DiscordChannelType.Text)] DiscordChannel channel = null)
+        {
+            await EventCommands.AddEventAsync(ctx, time.UtcDateTime, message, channel, EventType.EVENT);
+        }
+    }
+
+    class EventCommands
+    {
+        // Parsed by ShimaDurationConverter (plain number = seconds, otherwise DSharpPlus's TimeSpanConverter).
+        internal const string DurationDescription = "How long from now, e.g. 1d 2h 30m (y, mo, w, d, h, m, s). A plain number is seconds";
+        // Parsed by DSharpPlus's built-in DateTimeOffsetConverter (InvariantCulture, so keep the year first).
+        internal const string TimeDescription = "UTC date and/or time, year first: y-M-d H:m, e.g. 2026-6-5 18:30";
+        internal const string ReminderMessageDescription = "What to remind you about. Mentions get pinged too";
+        internal const string EventMessageDescription = "The event message. Mentions get pinged too";
+        internal const string ChannelDescription = "Where to announce it (this channel by default)";
 
         [Command("removeevent")]
-        [Aliases("removereminder", "deleteevent", "deletereminder")]
-        public async Task RemoveEvent(CommandContext ctx, [RemainingText] string idString)
+        [Description("Removes an event or reminder you created.")]
+        public async Task RemoveEvent(CommandContext ctx,
+            [Parameter("id")][Description("The event or reminder ID")] int id)
         {
-            int id;
-            if (!int.TryParse(idString, out id))
-            {
-                await CTX.RespondSanitizedAsync(ctx, $"invalid event ID. {idString} is not a proper id number.");
-                return;
-            }
-
             var tEvent = ShimakazeBot.events.GetTimerEvent(id);
 
             if (tEvent != null)
@@ -54,7 +93,6 @@ namespace Shimakaze
                         $" that you didn't create." +
                         (tEvent.dbEvent.Type == EventType.EVENT ?
                             $"\n<@{tEvent.dbEvent.UserId}> created this event." : ""),
-                        false,
                         null,
                         new List<IMention>() { });
                     return;
@@ -70,122 +108,74 @@ namespace Shimakaze
             await CTX.RespondSanitizedAsync(ctx, $"No event was found that matched ID #{id}.");
         }
 
-        private async Task AddEventAsync(CommandContext ctx, string suffix, EventType type)
+        /// <summary>
+        /// Null when the duration goes past what DateTime can hold.
+        /// </summary>
+        internal static DateTime? TimeFromNow(TimeSpan duration)
         {
-            DateTimeWithMessage formattedData = await ExtractDateTimeAndMessageAsync(ctx, suffix, type);
-            if (formattedData == null)
+            DateTime now = DateTime.UtcNow;
+            return duration > DateTime.MaxValue - now ? null : now + duration;
+        }
+
+        /// <summary>
+        /// eventTime has to be UTC: the event columns are timestamptz, which only accept UTC DateTimes.
+        /// </summary>
+        internal static async Task AddEventAsync(CommandContext ctx, DateTime? eventTime, string message,
+            DiscordChannel channel, EventType type)
+        {
+            if (eventTime == null)
             {
+                await CTX.RespondSanitizedAsync(ctx, "That's way too far in the future.");
+                return;
+            }
+
+            if (eventTime.Value <= DateTime.UtcNow)
+            {
+                await CTX.RespondSanitizedAsync(ctx, "That time is already in the past.");
+                return;
+            }
+
+            if (channel != null && channel.GuildId != ctx.Guild?.Id)
+            {
+                await CTX.RespondSanitizedAsync(ctx, "The channel has to be on this server.");
                 return;
             }
 
             int id = await ShimakazeBot.events.AddTimerEvent(
-                ctx, type, formattedData.message, formattedData.dateTime, formattedData.channelId);
+                ctx.User.Id,
+                channel?.Id ?? ctx.Channel.Id,
+                type,
+                message ?? "",
+                eventTime.Value,
+                Utils.GetUserIdsFromText(message, false),
+                Utils.GetRoleIdsFromText(message));
             if (id < 0)
             {
-                await CTX.RespondSanitizedAsync(ctx, 
+                await CTX.RespondSanitizedAsync(ctx,
                     $"Database didn't make an ID, the {(type == EventType.EVENT ? "event" : "reminder")}" +
                     $" was probably created but good luck removing it now.");
                 return;
             }
-            await CTX.RespondSanitizedAsync(ctx,
-                $"{(type == EventType.EVENT ? "Event" : "Reminder")} created with id #{id}");
-        }
 
+            long unixTime = new DateTimeOffset(eventTime.Value).ToUnixTimeSeconds();
+            DiscordEmbedBuilder card = Utils.BaseEmbedBuilder(ctx, ctx.User,
+                    $"{(type == EventType.EVENT ? "Event" : "Reminder")} created")
+                .AddField("ID", $"#{id}", true)
+                .AddField("Happens", $"<t:{unixTime}:R>", true)
+                .AddField("When", $"<t:{unixTime}:F>")
+                .AddField("UTC", $"{eventTime.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC");
 
-        private async Task<DateTimeWithMessage> ExtractDateTimeAndMessageAsync(CommandContext ctx, string suffix,
-            EventType type)
-        {
-            var suffixArray = suffix.Split(" ").ToList();
-            DateTimeWithMessage result = new DateTimeWithMessage();
-            DateTime outParse;
-            if (DateTime.TryParseExact(suffixArray[0] + " " + suffixArray[1],
-                ShimaConsts.DateFormat + " " + ShimaConsts.TimeFormat,
-                null, System.Globalization.DateTimeStyles.None, out outParse))
+            if (!string.IsNullOrWhiteSpace(message))
             {
-                result.dateTime = outParse;
-                suffixArray.RemoveRange(0, 2);
-            }
-            else
-            {
-                bool noDate = false;
-                //date
-                double days;
-                if (double.TryParse(suffixArray[0], out days))
-                {
-                    result.dateTime = DateTime.UtcNow.AddDays(days);
-                }
-                else if (suffixArray[0].Contains("-"))
-                {
-                    if (DateTime.TryParseExact(suffixArray[0],
-                    ShimaConsts.DateFormat,
-                    null, System.Globalization.DateTimeStyles.None, out outParse))
-                    {
-                        result.dateTime = outParse;
-                    }
-                    else
-                    {
-                        await CTX.RespondSanitizedAsync(ctx, "Invalid date format");
-                        return null;
-                    }
-                }
-                else
-                {
-                    result.dateTime = DateTime.UtcNow.Date;
-                    noDate = true;
-                }
-
-                suffixArray.RemoveAt(0);
-
-                //time
-                double minutes;
-                if (double.TryParse(suffixArray[0], out minutes))
-                {
-                    result.dateTime = result.dateTime.AddMinutes(minutes);
-                    suffixArray.RemoveAt(0);
-                }
-                else if (suffixArray[0].Contains(":"))
-                {
-                    if (DateTime.TryParseExact(suffixArray[0],
-                    ShimaConsts.TimeFormat,
-                    null, System.Globalization.DateTimeStyles.None, out outParse))
-                    {
-                        result.dateTime = result.dateTime.Date
-                            .AddHours(outParse.Hour)
-                            .AddMinutes(outParse.Minute)
-                            .AddSeconds(outParse.Second);
-                        suffixArray.RemoveAt(0);
-                    }
-                    else
-                    {
-                        await CTX.RespondSanitizedAsync(ctx, "Invalid time format");
-                        return null;
-                    }
-                }
-                else if (noDate)
-                {
-                    await CTX.RespondSanitizedAsync(ctx, "No date or time provided");
-                    return null;
-                }
+                card.AddField(type == EventType.EVENT ? "With description" : "With message", message);
             }
 
-            //channel for event
-            if (type == EventType.EVENT && suffixArray.Count > 0 && suffixArray[0].Length > 15)
+            if (channel != null || type == EventType.EVENT)
             {
-                ulong channelId;
-                if (!ulong.TryParse(suffixArray[0], out channelId) && suffixArray[0].StartsWith("<#"))
-                {
-                    //[2..^1] substrings away the first 2 and last 1 chara
-                    ulong.TryParse(suffixArray[0][2..^1], out channelId);
-                }
-                if (channelId > 0 && ctx.Guild.Channels.ContainsKey(channelId))
-                {
-                    result.channelId = channelId;
-                    suffixArray.RemoveAt(0);
-                }
+                card.AddField("Channel", channel != null ? channel.Mention : ctx.Channel.Mention, true);
             }
 
-            result.message = string.Join(" ", suffixArray);
-            return result;
+            await CTX.RespondSanitizedAsync(ctx, null, card);
         }
     }
 }

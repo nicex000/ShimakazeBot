@@ -1,42 +1,39 @@
-﻿using DSharpPlus.SlashCommands;
+﻿#pragma warning disable CS1998 // Checks are async for consistency, even when they never await.
 using System;
-using System.Linq;
 using System.Threading.Tasks;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.ContextChecks;
 
 namespace Shimakaze.Attributes
 {
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
-    class RequireServerOwnerAttribute : SlashCheckBaseAttribute
+    class RequireServerOwnerAttribute : ContextCheckAttribute
     {
         public string failMessage;
 
-        public RequireServerOwnerAttribute(string failMessage = "Only the server owner can use this command.")
+        public RequireServerOwnerAttribute(string failMessage = ShimaChecks.ServerOwnerMessage)
         {
             this.failMessage = failMessage;
         }
+    }
 
-        public override async Task<bool> ExecuteChecksAsync(InteractionContext ctx)
+    class RequireServerOwnerCheck : IContextCheck<RequireServerOwnerAttribute>
+    {
+        public async ValueTask<string> ExecuteCheckAsync(RequireServerOwnerAttribute attribute, CommandContext ctx)
         {
-            CannotBeUsedInDMAttribute checkDM = new CannotBeUsedInDMAttribute();
-            if (!await checkDM.ExecuteChecksAsync(ctx))
+            string dmResult = ShimaChecks.CheckNotDM(ctx);
+            if (dmResult != null)
             {
-                return false;
+                return dmResult;
             }
 
-            var app = ctx.Client.CurrentApplication;
-            if (app != null)
+            if (ctx.Client.CurrentApplication == null)
             {
-                bool success = ctx.Member?.IsOwner == true || app.Owners.Any(x => x.Id == ctx.User.Id);
-                if (!success && !string.IsNullOrWhiteSpace(failMessage))
-                {
-                    await SCTX.RespondSanitizedAsync(ctx, failMessage);
-                }
-
-                return success;
+                return ShimaChecks.IsBotItself(ctx) ? null : "";
             }
 
-            var me = ctx.Client.CurrentUser;
-            return ctx.User.Id == me.Id;
+            bool success = ShimaChecks.IsServerOwner(ctx) || ShimaChecks.IsShimaTeam(ctx);
+            return success ? null : attribute.failMessage ?? "";
         }
     }
 }

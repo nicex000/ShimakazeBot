@@ -1,22 +1,23 @@
-﻿using DSharpPlus.CommandsNext.Attributes;
-using DSharpPlus.CommandsNext;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
-using Shimakaze.Attributes;
+using DSharpPlus.Commands;
 using DSharpPlus.Entities;
+using Shimakaze.Attributes;
 
 namespace Shimakaze
 {
-    class CustomizationCommands : Commands
+    class CustomizationCommands
     {
         [Command("streamrole")]
-        [Description("Sets or removes the streaming role." +
-                     "\nUsage: Role name / mention / id, leave empty to remove.")]
+        [Description("Sets or removes the role given to members while they're streaming.")]
         [RequireAdmin]
-        public async Task SetStreamingRole(CommandContext ctx, [RemainingText] string roleName)
+        public async Task SetStreamingRole(CommandContext ctx,
+            [Parameter("role")][Description("The streaming role, leave empty to remove the configuration")]
+                DiscordRole role = null)
         {
-            if (string.IsNullOrWhiteSpace(roleName))
+            if (role == null)
             {
                 if (ShimakazeBot.StreamingEnabledGuilds.ContainsKey(ctx.Guild.Id))
                 {
@@ -30,123 +31,82 @@ namespace Shimakaze
                 {
                     await CTX.RespondSanitizedAsync(ctx, "No configuration to remove.");
                 }
-            }
-
-            DiscordRole role = null;
-            ulong roleId = 0;
-            if (ctx.Message.MentionedRoles.Count > 0)
-            {
-                if (ctx.Message.MentionedRoles.Count() > 1)
-                {
-                    await CTX.RespondSanitizedAsync(ctx, "Please mention only 1 role.");
-                    return;
-                }
-                else
-                {
-                    role = ctx.Message.MentionedRoles[0];
-                }
-            }
-            else if (ulong.TryParse(roleName, out roleId))
-            {
-                if (ctx.Guild.Roles.ContainsKey(roleId))
-                {
-                    role = ctx.Guild.Roles[roleId];
-                }
-                else
-                {
-                    await CTX.RespondSanitizedAsync(ctx, $"Unable to find role with ID **{roleId}**");
-                    return;
-                }
-            }
-            else
-            {
-                role = ctx.Guild.Roles.Values.FirstOrDefault(item => item.Name == roleName);
-            }
-
-            if (role == null)
-            {
-                await CTX.RespondSanitizedAsync(ctx, $"Unable to find role **{roleName}**");
                 return;
             }
 
             if (ShimakazeBot.StreamingEnabledGuilds.ContainsKey(ctx.Guild.Id))
             {
-                ShimakazeBot.StreamingEnabledGuilds[ctx.Guild.Id] = roleId;
+                ShimakazeBot.StreamingEnabledGuilds[ctx.Guild.Id] = role.Id;
                 var streamingGuild = ShimakazeBot.DbCtx.StreamingGuild.First(g => g.GuildId == ctx.Guild.Id);
-                streamingGuild.RoleId = roleId;
+                streamingGuild.RoleId = role.Id;
                 ShimakazeBot.DbCtx.StreamingGuild.Update(streamingGuild);
                 await CTX.RespondSanitizedAsync(ctx,
                     $"Streaming role configuration updated with role **{role.Name}**.");
             }
             else
             {
-                ShimakazeBot.StreamingEnabledGuilds.Add(ctx.Guild.Id, roleId);
+                ShimakazeBot.StreamingEnabledGuilds.Add(ctx.Guild.Id, role.Id);
                 await ShimakazeBot.DbCtx.StreamingGuild.AddAsync(
-                    new StreamingGuild { GuildId = ctx.Guild.Id, RoleId = roleId });
+                    new StreamingGuild { GuildId = ctx.Guild.Id, RoleId = role.Id });
                 await CTX.RespondSanitizedAsync(ctx, $"Streaming role configuration added with role **{role.Name}**.");
             }
             await ShimakazeBot.DbCtx.SaveChangesAsync();
         }
 
-        [Command("cprefix")]
-        [Description("Changes the prefix.")]
-        [RequireAdmin("Only a server admin can change the prefix.")]
-        public async Task CustomizePrefix(CommandContext ctx, [RemainingText] string newPrefix)
-        {
-            if (ShimakazeBot.CustomPrefixes.ContainsKey(ctx.Guild.Id) || newPrefix == ShimakazeBot.DefaultPrefix)
-            {
-                if (string.IsNullOrWhiteSpace(newPrefix) || newPrefix == ShimakazeBot.DefaultPrefix)
-                {
-                    ShimakazeBot.CustomPrefixes.Remove(ctx.Guild.Id);
-                    ShimakazeBot.DbCtx.GuildPrefix.RemoveRange(
-                        ShimakazeBot.DbCtx.GuildPrefix.AsQueryable().Where(p => p.GuildId == ctx.Guild.Id));
-                    await ShimakazeBot.DbCtx.SaveChangesAsync();
-                    await CTX.RespondSanitizedAsync(ctx, $"Prefix reset to default: **{ShimakazeBot.DefaultPrefix}**");
-                }
-                else
-                {
-                    ShimakazeBot.CustomPrefixes[ctx.Guild.Id] = newPrefix;
-                    var guildPrefix = ShimakazeBot.DbCtx.GuildPrefix.First(p => p.GuildId == ctx.Guild.Id);
-                    guildPrefix.Prefix = newPrefix;
-                    ShimakazeBot.DbCtx.GuildPrefix.Update(guildPrefix);
-                    await ShimakazeBot.DbCtx.SaveChangesAsync();
-                    await CTX.RespondSanitizedAsync(ctx, $"Prefix updated to: **{newPrefix}**");
-                }
-            }
-            else
-            {
-                if (string.IsNullOrWhiteSpace(newPrefix))
-                {
-                    await CTX.RespondSanitizedAsync(ctx,
-                        $"Default prefix is: **{ShimakazeBot.DefaultPrefix}**\nProvide a prefix to change it.");
-                }
-                else
-                {
-                    ShimakazeBot.CustomPrefixes.Add(ctx.Guild.Id, newPrefix);
-                    await ShimakazeBot.DbCtx.GuildPrefix.AddAsync(
-                        new GuildPrefix { GuildId = ctx.Guild.Id, Prefix = newPrefix });
-                    await ShimakazeBot.DbCtx.SaveChangesAsync();
-                    await CTX.RespondSanitizedAsync(ctx, $"Prefix updated to: **{newPrefix}**");
-                }
-            }
-        }
+        // #OldShimaPrefix
+        // [Command("cprefix")]
+        // [Description("Changes the prefix.")]
+        // [RequireAdmin("Only a server admin can change the prefix.")]
+        // public async Task CustomizePrefix(CommandContext ctx, [RemainingText] string newPrefix)
+        // {
+        //     if (ShimakazeBot.CustomPrefixes.ContainsKey(ctx.Guild.Id) || newPrefix == ShimakazeBot.DefaultPrefix)
+        //     {
+        //         if (string.IsNullOrWhiteSpace(newPrefix) || newPrefix == ShimakazeBot.DefaultPrefix)
+        //         {
+        //             ShimakazeBot.CustomPrefixes.Remove(ctx.Guild.Id);
+        //             ShimakazeBot.DbCtx.GuildPrefix.RemoveRange(
+        //                 ShimakazeBot.DbCtx.GuildPrefix.AsQueryable().Where(p => p.GuildId == ctx.Guild.Id));
+        //             await ShimakazeBot.DbCtx.SaveChangesAsync();
+        //             await CTX.RespondSanitizedAsync(ctx, $"Prefix reset to default: **{ShimakazeBot.DefaultPrefix}**");
+        //         }
+        //         else
+        //         {
+        //             ShimakazeBot.CustomPrefixes[ctx.Guild.Id] = newPrefix;
+        //             var guildPrefix = ShimakazeBot.DbCtx.GuildPrefix.First(p => p.GuildId == ctx.Guild.Id);
+        //             guildPrefix.Prefix = newPrefix;
+        //             ShimakazeBot.DbCtx.GuildPrefix.Update(guildPrefix);
+        //             await ShimakazeBot.DbCtx.SaveChangesAsync();
+        //             await CTX.RespondSanitizedAsync(ctx, $"Prefix updated to: **{newPrefix}**");
+        //         }
+        //     }
+        //     else
+        //     {
+        //         if (string.IsNullOrWhiteSpace(newPrefix))
+        //         {
+        //             await CTX.RespondSanitizedAsync(ctx,
+        //                 $"Default prefix is: **{ShimakazeBot.DefaultPrefix}**\nProvide a prefix to change it.");
+        //         }
+        //         else
+        //         {
+        //             ShimakazeBot.CustomPrefixes.Add(ctx.Guild.Id, newPrefix);
+        //             await ShimakazeBot.DbCtx.GuildPrefix.AddAsync(
+        //                 new GuildPrefix { GuildId = ctx.Guild.Id, Prefix = newPrefix });
+        //             await ShimakazeBot.DbCtx.SaveChangesAsync();
+        //             await CTX.RespondSanitizedAsync(ctx, $"Prefix updated to: **{newPrefix}**");
+        //         }
+        //     }
+        // }
 
         [Command("setlevel")]
-        [Description("Sets the user level." +
-                     "\nUsage: level mention/id")]
-        [RequireGuild]
+        [Description("Sets the access level of users or roles on this server.")]
+        [CannotBeUsedInDM]
         [RequireLevel(3, "You need a higher level to set levels.")]
-        public async Task SetMemberLevel(CommandContext ctx, [RemainingText] string text)
+        public async Task SetMemberLevel(CommandContext ctx,
+            [Parameter("level")][Description("The level to set")] int level,
+            [Parameter("targets")][Description("Users and roles to set it for (mentions or user IDs)")]
+                string targets)
         {
             int requesterLevel = UserLevels.GetLevel(ctx.User.Id, ctx.Guild.Id);
-
-            var textArray = text.Split(" ");
-            int level;
-            if (!int.TryParse(textArray[0], out level))
-            {
-                await CTX.RespondSanitizedAsync(ctx, $"{textArray[0]} is not a valid level.");
-                return;
-            }
 
             if (level >= requesterLevel)
             {
@@ -154,43 +114,60 @@ namespace Shimakaze
                 return;
             }
 
-            Dictionary<ulong, bool> idList = PrepareUserIdList(ctx.Message.MentionedUsers, textArray);
+            Dictionary<ulong, bool> idList = PrepareUserIdList(targets);
 
-            ctx.Message.MentionedRoles.ToList().ForEach(role =>
+            Utils.GetRoleIdsFromText(targets).ForEach(roleId =>
             {
-                if (!idList.ContainsKey(role.Id)) idList.Add(role.Id, true);
+                if (!idList.ContainsKey(roleId)) idList.Add(roleId, true);
             });
 
             await SetLevelsFromList(ctx, idList, level, requesterLevel);
         }
 
         [Command("setgloballevel")]
-        [Description("Sets the user level." +
-                     "\nUsage: level mention/id")]
+        [Description("Sets the access level of users.")]
         [RequireShimaTeam]
-        public async Task SetGlobalLevel(CommandContext ctx, [RemainingText] string text)
+        public async Task SetGlobalLevel(CommandContext ctx,
+            [Parameter("level")][Description("The level to set")] int level,
+            [Parameter("users")][Description("Users to set it for (mentions or user IDs)")] string users)
         {
-            var textArray = text.Split(" ");
-            int level;
-            if (!int.TryParse(textArray[0], out level))
-            {
-                await CTX.RespondSanitizedAsync(ctx, $"{textArray[0]} is not a valid level.");
-                return;
-            }
-
-            await SetLevelsFromList(ctx, PrepareUserIdList(ctx.Message.MentionedUsers, textArray),
+            await SetLevelsFromList(ctx, PrepareUserIdList(users),
                 level, (int)ShimaConsts.UserPermissionLevel.SHIMA_TEAM);
         }
 
         [Command("setselfassign")]
-        [Description("Sets or removes the role that acts as a hierarchy limit for self assignable roles." +
-                     "\nUsage: Role name / mention / id, leave empty to remove.")]
-        [Aliases("setselfassignlimit", "selfassign", "selfassignlimit")]
+        [Description("Sets or removes the highest role members can assign to themselves.")]
         [RequireAdmin]
-        public async Task SetSelfAssign(CommandContext ctx, [RemainingText] string roleName)
+        public async Task SetSelfAssign(CommandContext ctx,
+            [Parameter("role")][Description("Roles below this one can be self-assigned")] DiscordRole role = null,
+            [Parameter("disable")][Description("Disable self-assigning roles completely")] bool disable = false)
         {
+            //specific case for disabling self assign
+            if (disable)
+            {
+                if (ShimakazeBot.SelfAssignRoleLimit.ContainsKey(ctx.Guild.Id))
+                {
+                    ShimakazeBot.SelfAssignRoleLimit[ctx.Guild.Id] = 0;
+                    var guildSelfAssign = ShimakazeBot.DbCtx.GuildSelfAssign.First(p => p.GuildId == ctx.Guild.Id);
+                    guildSelfAssign.RoleId = 0;
+                    ShimakazeBot.DbCtx.GuildSelfAssign.Update(guildSelfAssign);
+                    await CTX.RespondSanitizedAsync(ctx,
+                        $"Successfully updated the configuration to disable self assigning roles.");
+                }
+                else
+                {
+                    ShimakazeBot.SelfAssignRoleLimit.Add(ctx.Guild.Id, 0);
+                    await ShimakazeBot.DbCtx.GuildSelfAssign.AddAsync(
+                        new GuildSelfAssign { GuildId = ctx.Guild.Id, RoleId = 0 });
+                    await CTX.RespondSanitizedAsync(ctx,
+                        $"Successfully added the configuration to disable self assigning roles.");
+                }
+                await ShimakazeBot.DbCtx.SaveChangesAsync();
+                return;
+            }
+
             // removes config
-            if (string.IsNullOrWhiteSpace(roleName))
+            if (role == null)
             {
                 if (ShimakazeBot.SelfAssignRoleLimit.ContainsKey(ctx.Guild.Id))
                 {
@@ -207,63 +184,9 @@ namespace Shimakaze
                 return;
             }
 
-            DiscordRole role = null;
-            ulong roleId = 1;
-            if (ctx.Message.MentionedRoles.Count() > 0)
+            if (role.Id == ctx.Guild.EveryoneRole.Id)
             {
-                if (ctx.Message.MentionedRoles.Count() > 1)
-                {
-                    await CTX.RespondSanitizedAsync(ctx, "Please mention only 1 role.");
-                    return;
-                }
-                else
-                {
-                    role = ctx.Message.MentionedRoles[0];
-                }
-            }
-            else if (ulong.TryParse(roleName, out roleId))
-            {
-                if (ctx.Guild.Roles.ContainsKey(roleId))
-                {
-                    role = ctx.Guild.Roles[roleId];
-                }
-                //specific case for disabling self assign
-                else if (roleId == 0)
-                {
-                    if (ShimakazeBot.SelfAssignRoleLimit.ContainsKey(ctx.Guild.Id))
-                    {
-                        ShimakazeBot.SelfAssignRoleLimit[ctx.Guild.Id] = 0;
-                        var guildSelfAssign = ShimakazeBot.DbCtx.GuildSelfAssign.First(p => p.GuildId == ctx.Guild.Id);
-                        guildSelfAssign.RoleId = 0;
-                        ShimakazeBot.DbCtx.GuildSelfAssign.Update(guildSelfAssign);
-                        await CTX.RespondSanitizedAsync(ctx,
-                            $"Successfully updated the configuration to disable self assigning roles.");
-                    }
-                    else
-                    {
-                        ShimakazeBot.SelfAssignRoleLimit.Add(ctx.Guild.Id, 0);
-                        await ShimakazeBot.DbCtx.GuildSelfAssign.AddAsync(
-                            new GuildSelfAssign { GuildId = ctx.Guild.Id, RoleId = 0 });
-                        await CTX.RespondSanitizedAsync(ctx,
-                            $"Successfully added the configuration to disable self assigning roles.");
-                    }
-                    await ShimakazeBot.DbCtx.SaveChangesAsync();
-                    return;
-                }
-                else
-                {
-                    await CTX.RespondSanitizedAsync(ctx, $"Unable to find role with ID **{roleId}**");
-                    return;
-                }
-            }
-            else
-            {
-                role = ctx.Guild.Roles.Values.FirstOrDefault(item => item.Name == roleName);
-            }
-
-            if (role == null)
-            {
-                await CTX.RespondSanitizedAsync(ctx, $"Unable to find role **{roleName}**");
+                await CTX.RespondSanitizedAsync(ctx, $"You cannot set the self assign limit to {role.Mention}.", null, null, true);
                 return;
             }
 
@@ -274,7 +197,7 @@ namespace Shimakaze
                 guildSelfAssign.RoleId = role.Id;
                 ShimakazeBot.DbCtx.GuildSelfAssign.Update(guildSelfAssign);
                 await CTX.RespondSanitizedAsync(ctx,
-                    $"Successfully updated the configuration to use role **{role.Name}**.");
+                    $"Successfully updated the configuration to use role **{role.Mention}**.", null, null, false);
             }
             else
             {
@@ -282,31 +205,24 @@ namespace Shimakaze
                 await ShimakazeBot.DbCtx.GuildSelfAssign.AddAsync(
                     new GuildSelfAssign { GuildId = ctx.Guild.Id, RoleId = role.Id });
                 await CTX.RespondSanitizedAsync(ctx,
-                    $"Successfully added the configuration with role **{role.Name}**.");
+                    $"Successfully added the configuration with role **{role.Mention}**.", null, null, false);
             }
             await ShimakazeBot.DbCtx.SaveChangesAsync();
         }
 
-        private Dictionary<ulong, bool> PrepareUserIdList(IReadOnlyList<DiscordUser> mentionedUsers,
-            string[] textArray)
+        /// <summary>
+        /// User mentions and plain IDs from the text, all marked as not being roles.
+        /// </summary>
+        private Dictionary<ulong, bool> PrepareUserIdList(string text)
         {
             Dictionary<ulong, bool> idList = new Dictionary<ulong, bool>();
-            ulong idFromText;
-            mentionedUsers.ToList().ForEach(user =>
+            Utils.GetUserIdsFromText(text).ForEach(userId =>
             {
-                if (!idList.ContainsKey(user.Id))
+                if (!idList.ContainsKey(userId))
                 {
-                    idList.Add(user.Id, false);
+                    idList.Add(userId, false);
                 }
             });
-            foreach (var userId in textArray.Skip(1))
-            {
-                if (ulong.TryParse(userId, out idFromText) &&
-                    !idList.ContainsKey(idFromText))
-                {
-                    idList.Add(idFromText, false);
-                }
-            }
 
             return idList;
         }
@@ -314,6 +230,12 @@ namespace Shimakaze
         private async Task SetLevelsFromList(CommandContext ctx, Dictionary<ulong, bool> idList, int level,
             int requesterLevel)
         {
+            if (idList.Count == 0)
+            {
+                await CTX.RespondSanitizedAsync(ctx, "Please mention or type the IDs to set the level for.");
+                return;
+            }
+
             List<ulong> failedIDs = new List<ulong>();
             bool isGlobal = requesterLevel == (int)ShimaConsts.UserPermissionLevel.SHIMA_TEAM;
 

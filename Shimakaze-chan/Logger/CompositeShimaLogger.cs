@@ -29,7 +29,8 @@ namespace Shimakaze.Logger
 
         public IDisposable BeginScope<TState>(TState state)
         {
-            throw new NotImplementedException();
+            // Scopes aren't supported; null is the standard "no scope" value and is safe to dispose via using.
+            return null;
         }
     }
 }

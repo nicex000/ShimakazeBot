@@ -1,36 +1,32 @@
-﻿using DSharpPlus.SlashCommands;
+﻿#pragma warning disable CS1998 // Checks are async for consistency, even when they never await.
 using System;
-using System.Linq;
 using System.Threading.Tasks;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.ContextChecks;
 
 namespace Shimakaze.Attributes
 {
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
-    class RequireShimaTeamAttribute : SlashCheckBaseAttribute
+    class RequireShimaTeamAttribute : ContextCheckAttribute
     {
         public string failMessage;
 
-        public RequireShimaTeamAttribute(string failMessage = "Only Shima Staff can use this command.")
+        public RequireShimaTeamAttribute(string failMessage = ShimaChecks.ShimaTeamMessage)
         {
             this.failMessage = failMessage;
         }
+    }
 
-        public override async Task<bool> ExecuteChecksAsync(InteractionContext ctx)
+    class RequireShimaTeamCheck : IContextCheck<RequireShimaTeamAttribute>
+    {
+        public async ValueTask<string> ExecuteCheckAsync(RequireShimaTeamAttribute attribute, CommandContext ctx)
         {
-           var app = ctx.Client.CurrentApplication;
-            if (app != null)
+            if (ctx.Client.CurrentApplication == null)
             {
-                bool success = app.Owners.Any(x => x.Id == ctx.User.Id);
-                if (!success && !string.IsNullOrWhiteSpace(failMessage))
-                {
-                    await SCTX.RespondSanitizedAsync(ctx, failMessage);
-                }
-
-                return success;
+                return ShimaChecks.IsBotItself(ctx) ? null : "";
             }
 
-            var me = ctx.Client.CurrentUser;
-            return ctx.User.Id == me.Id;
+            return ShimaChecks.IsShimaTeam(ctx) ? null : attribute.failMessage ?? "";
         }
     }
 }

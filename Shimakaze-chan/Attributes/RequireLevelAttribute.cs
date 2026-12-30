@@ -1,12 +1,13 @@
-﻿using DSharpPlus.SlashCommands;
+﻿#pragma warning disable CS1998 // Checks are async for consistency, even when they never await.
 using System;
-using System.Linq;
 using System.Threading.Tasks;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.ContextChecks;
 
 namespace Shimakaze.Attributes
 {
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
-    class RequireLevelAttribute : SlashCheckBaseAttribute
+    class RequireLevelAttribute : ContextCheckAttribute
     {
         public int level;
         public string failMessage;
@@ -16,38 +17,32 @@ namespace Shimakaze.Attributes
             this.level = level;
             this.failMessage = failMessage;
         }
+    }
 
-        public override async Task<bool> ExecuteChecksAsync(InteractionContext ctx)
+    class RequireLevelCheck : IContextCheck<RequireLevelAttribute>
+    {
+        public async ValueTask<string> ExecuteCheckAsync(RequireLevelAttribute attribute, CommandContext ctx)
         {
-            var app = ctx.Client.CurrentApplication;
-            if (app == null)
+            if (ctx.Client.CurrentApplication == null)
             {
-                return false;
+                return "";
             }
 
-            if (app.Owners.Any(x => x.Id == ctx.User.Id))
+            if (ShimaChecks.IsShimaTeam(ctx))
             {
-                return true;
+                return null;
             }
 
-            var userLevel = ctx.Member != null ? 
-                UserLevels.GetMemberLevel(ctx.Member) : 
-                UserLevels.GetLevel(ctx.User.Id, ctx.Guild.Id);
+            var userLevel = ctx.Member != null ?
+                UserLevels.GetMemberLevel(ctx.Member) :
+                UserLevels.GetLevel(ctx.User.Id, ctx.Guild?.Id ?? ShimaConsts.GlobalLevelGuild);
 
-            if (ctx.Member?.IsOwner == true && userLevel < (int)ShimaConsts.UserPermissionLevel.DEFAULT_SERVER_OWNER)
+            if (ShimaChecks.IsServerOwner(ctx) && userLevel < (int)ShimaConsts.UserPermissionLevel.DEFAULT_SERVER_OWNER)
             {
                 userLevel = (int)ShimaConsts.UserPermissionLevel.DEFAULT_SERVER_OWNER;
             }
 
-            if (userLevel < level)
-            {
-                if (!string.IsNullOrWhiteSpace(failMessage))
-                {
-                    await SCTX.RespondSanitizedAsync(ctx, failMessage);
-                }
-                return false;
-            }
-            return true;
+            return userLevel < attribute.level ? attribute.failMessage ?? "" : null;
         }
     }
 }

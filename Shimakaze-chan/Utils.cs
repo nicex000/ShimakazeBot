@@ -1,49 +1,92 @@
 using System;
 using DSharpPlus.Entities;
 using DSharpPlus;
-using DSharpPlus.CommandsNext;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.Processors.SlashCommands;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Net.Http;
 using Newtonsoft.Json.Linq;
 using System.Net.Http.Headers;
-using DSharpPlus.SlashCommands;
 
 namespace Shimakaze
 {
-    // TODO remove XTX and rename SCTX to CTX once all commands have been converted
-    class SCTX
+    static class CTX
     {
+        private static readonly IEnumerable<IMention> DefaultMentions =
+            new List<IMention>() { RoleMention.All, UserMention.All };
+
+        // Interactions whose deferred "thinking..." response has already been replaced by a real message.
+        private static readonly ConditionalWeakTable<DiscordInteraction, object> FilledDeferredResponses = new();
+        private static readonly object DummyValue = new();
+
+        /// <summary>
+        /// Responds to the command. Can be called more than once: the first call answers the interaction
+        /// (or fills in a deferred response), any later call is sent as a follow-up message.
+        /// </summary>
         public static async Task RespondSanitizedAsync(
-            InteractionContext ctx, string content = null, DiscordEmbed embed = null,
-            IEnumerable<IMention> mentions = null)
+            CommandContext ctx, string content = null, DiscordEmbed embed = null,
+            IEnumerable<IMention> mentions = null, bool ephemeral = false)
         {
             if (string.IsNullOrWhiteSpace(content) && embed == null)
             {
                 return;
             }
 
-            if (mentions == null)
-            {
-                mentions = new List<IMention>() { RoleMention.All, UserMention.All };
-            }
-
-            DiscordMessageBuilder messageBuilder = new DiscordMessageBuilder();
-            messageBuilder.WithContent(content);
-            messageBuilder.WithAllowedMentions(mentions);
+            DiscordInteractionResponseBuilder builder = new DiscordInteractionResponseBuilder()
+                .WithContent(content)
+                .AddMentions(mentions ?? DefaultMentions);
 
             if (embed != null)
             {
-                messageBuilder.AddEmbed(embed);
+                builder.AddEmbed(embed);
+            }
+            if (ephemeral)
+            {
+                builder.AsEphemeral();
             }
 
-            DiscordInteractionResponseBuilder interactionBuilder = 
-                new DiscordInteractionResponseBuilder(messageBuilder);
+            if (ctx is not SlashCommandContext slashCtx)
+            {
+                await ctx.RespondAsync(builder);
+                return;
+            }
 
-            await ctx.CreateResponseAsync(DiscordInteractionResponseType.ChannelMessageWithSource, interactionBuilder);
+            DiscordInteraction interaction = slashCtx.Interaction;
+            if (interaction.ResponseState == DiscordInteractionResponseState.Unacknowledged)
+            {
+                await slashCtx.RespondAsync(builder);
+            }
+            else if (interaction.ResponseState == DiscordInteractionResponseState.Deferred &&
+                     !FilledDeferredResponses.TryGetValue(interaction, out _))
+            {
+                FilledDeferredResponses.AddOrUpdate(interaction, DummyValue);
+                await slashCtx.EditResponseAsync(builder);
+            }
+            else
+            {
+                await slashCtx.FollowupAsync(builder);
+            }
         }
+
+        /// <summary>
+        /// Acknowledges the command straight away, for commands that might take longer than
+        /// the 3 seconds Discord allows. RespondSanitizedAsync then fills in the response.
+        /// </summary>
+        public static async Task DeferAsync(CommandContext ctx, bool ephemeral = false)
+        {
+            if (ctx is SlashCommandContext slashCtx)
+            {
+                await slashCtx.DeferResponseAsync(ephemeral);
+                return;
+            }
+            await ctx.DeferResponseAsync();
+        }
+
         public static async Task<DiscordMessage> SendSanitizedMessageAsync(
             DiscordChannel channel, string content = null, DiscordEmbed embed = null,
             IEnumerable<IMention> mentions = null)
@@ -53,14 +96,9 @@ namespace Shimakaze
                 return null;
             }
 
-            if (mentions == null)
-            {
-                mentions = new List<IMention>() { RoleMention.All, UserMention.All };
-            }
-
             DiscordMessageBuilder builder = new DiscordMessageBuilder();
             builder.WithContent(content);
-            builder.WithAllowedMentions(mentions);
+            builder.WithAllowedMentions(mentions ?? DefaultMentions);
 
             if (embed != null)
             {
@@ -70,42 +108,7 @@ namespace Shimakaze
             return await channel.SendMessageAsync(builder);
         }
     }
-    
-    class CTX
-    {
-        public static async Task<DiscordMessage> RespondSanitizedAsync(
-            CommandContext ctx, string content = null, bool isTTS = false, DiscordEmbed embed = null,
-            IEnumerable<IMention> mentions = null)
-        {
-            return await CTX.SendSanitizedMessageAsync(ctx.Channel, content, isTTS, embed, mentions);
-        }
 
-        public static async Task<DiscordMessage> SendSanitizedMessageAsync(
-            DiscordChannel channel, string content = null, bool isTTS = false, DiscordEmbed embed = null,
-            IEnumerable<IMention> mentions = null)
-        {
-            if (string.IsNullOrWhiteSpace(content) && embed == null)
-            {
-                return null;
-            }
-
-            if (mentions == null)
-            {
-                mentions = new List<IMention>() { RoleMention.All, UserMention.All };
-            }
-
-            DiscordMessageBuilder builder = new DiscordMessageBuilder();
-            builder.WithContent(content);
-            builder.WithAllowedMentions(mentions);
-
-            if (embed != null)
-            {
-                builder.AddEmbed(embed);
-            }
-
-            return await channel.SendMessageAsync(builder);
-        }
-    }
     class DebugString
     {
         private string value = "";
@@ -136,41 +139,25 @@ namespace Shimakaze
             return false;
         }
 
-        /// <summary>
-        /// This gets BOTH the mentioned users and parses the message for ulong Ids such as UIDs
-        /// </summary>
-        /// <param name="mentionedUsers">ctx.Message.MentionedUsers</param>
-        /// <param name="userIDsString">string containing the list of user IDs separated by spaces</param>
-        /// <returns>List of ulong Ids</returns>
-        public static List<ulong> GetIdListFromMessage(IReadOnlyList<DiscordUser> mentionedUsers, string userIDsString)
-        {
-            return GetIdListFromArray(mentionedUsers, userIDsString?.Split(" "));
-        }
+        private static readonly Regex UserMentionRegex = new Regex(@"<@!?(\d+)>");
+        private static readonly Regex RoleMentionRegex = new Regex(@"<@&(\d+)>");
+        private static readonly Regex ChannelMentionRegex = new Regex(@"<#(\d+)>");
 
         /// <summary>
-        /// This gets BOTH the mentioned users and parses the message for ulong Ids such as UIDs
+        /// Gets the IDs of the users mentioned in the text (&lt;@id&gt;), plus any plain numeric IDs
+        /// separated by spaces. Replaces reading ctx.Message.MentionedUsers, which slash commands don't have.
         /// </summary>
-        /// <param name="mentionedUsers">ctx.Message.MentionedUsers</param>
-        /// <param name="textArray">Array containing the list of user IDs as strings</param>
-        /// <returns>List of ulong Ids</returns>
-        public static List<ulong> GetIdListFromArray(IReadOnlyList<DiscordUser> mentionedUsers, string[] textArray)
+        public static List<ulong> GetUserIdsFromText(string text, bool includeRawIds = true)
         {
-            var idList = new List<ulong>();
-            mentionedUsers.ToList().ForEach(user =>
-            {
-                if (!idList.Contains(user.Id))
-                {
-                    idList.Add(user.Id);
-                }
-            });
-            if (textArray == null)
+            var idList = GetIdsFromRegex(UserMentionRegex, text);
+            if (!includeRawIds || string.IsNullOrWhiteSpace(text))
             {
                 return idList;
             }
-            foreach (var userId in textArray)
+
+            foreach (var word in text.Split(" ", StringSplitOptions.RemoveEmptyEntries))
             {
-                if (ulong.TryParse(userId, out ulong idFromText) &&
-                    !idList.Contains(idFromText))
+                if (ulong.TryParse(word, out ulong idFromText) && !idList.Contains(idFromText))
                 {
                     idList.Add(idFromText);
                 }
@@ -178,7 +165,42 @@ namespace Shimakaze
 
             return idList;
         }
-        
+
+        /// <summary>
+        /// Gets the IDs of the roles mentioned in the text (&lt;@&amp;id&gt;).
+        /// </summary>
+        public static List<ulong> GetRoleIdsFromText(string text)
+        {
+            return GetIdsFromRegex(RoleMentionRegex, text);
+        }
+
+        /// <summary>
+        /// Gets the IDs of the channels mentioned in the text (&lt;#id&gt;).
+        /// </summary>
+        public static List<ulong> GetChannelIdsFromText(string text)
+        {
+            return GetIdsFromRegex(ChannelMentionRegex, text);
+        }
+
+        private static List<ulong> GetIdsFromRegex(Regex regex, string text)
+        {
+            var idList = new List<ulong>();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return idList;
+            }
+
+            foreach (Match match in regex.Matches(text))
+            {
+                if (ulong.TryParse(match.Groups[1].Value, out ulong id) && !idList.Contains(id))
+                {
+                    idList.Add(id);
+                }
+            }
+
+            return idList;
+        }
+
         public static DiscordEmbedBuilder BaseEmbedBuilder(
             CommandContext ctx, DiscordUser author = null, string title = null, DiscordColor? color = null,
             string footer = null, DateTime? timestamp = null)

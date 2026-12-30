@@ -1,19 +1,18 @@
-﻿using DSharpPlus.CommandsNext;
-using DSharpPlus.CommandsNext.Attributes;
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Threading.Tasks;
+using DSharpPlus.Commands;
 using DSharpPlus.Entities;
 using Shimakaze.Attributes;
-using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Shimakaze
 {
-    class GeneralCommands : Commands
+    class GeneralCommands
     {
         [Command("f")]
-        [Aliases("pressf")]
-        public async Task PressF(CommandContext ctx, [RemainingText] string unusedSuffix)
+        [Description("Pay your respects.")]
+        public async Task PressF(CommandContext ctx)
         {
             var DbItem = await ShimakazeBot.DbCtx.ShimaGeneric.FindAsync(ShimaConsts.DbPressFKey);
             int totalFCount;
@@ -28,7 +27,7 @@ namespace Shimakaze
                 .WithDescription($"Today: **{++ShimakazeBot.DailyFCount}**" +
                 $"\nTotal: **{++totalFCount}**");
 
-            await CTX.RespondSanitizedAsync(ctx, null, false, embedBuilder);
+            await CTX.RespondSanitizedAsync(ctx, null, embedBuilder);
 
             if (DbItem == null)
             {
@@ -45,57 +44,47 @@ namespace Shimakaze
             }
             await ShimakazeBot.DbCtx.SaveChangesAsync();
         }
-        
-        [Command("say")]
-        [Description("I'll repeat what you said, if I want to.")]
-        [RequireLevel(2, "I won't say anything you tell me to, not with that pleb level.")]
-        public async Task Say(CommandContext ctx, [RemainingText] string message)
-        {
-            await CTX.RespondSanitizedAsync(ctx, message);
-        }
 
         [Command("hello")]
         [Description("I'll say hi back because I'm not rude.")]
-        [Aliases("hi")]
         public async Task Hello(CommandContext ctx)
         {
-            await CTX.RespondSanitizedAsync(ctx, 
-                $"Hi {(ctx.Guild == null ? ctx.User.Username : ctx.Member.DisplayName)}! Let's race!");
+            await CTX.RespondSanitizedAsync(ctx,
+                $"Hi {(ctx.Guild == null ? ctx.User.Mention : ctx.Member.Mention)}! Let's race!");
         }
 
         [Command("autodelete")]
-        [Aliases("d")]
+        [Description("I'll post your message and delete it again after a while.")]
         // no dm attribute here tyvm
-        public async Task AutoDelete(CommandContext ctx, [RemainingText] string suffix)
+        public async Task AutoDelete(CommandContext ctx,
+            [Parameter("seconds")][Description("How long until the message is deleted")] double timeout,
+            [Parameter("message")][Description("The message to post")] string message)
         {
-            int index = string.IsNullOrWhiteSpace(suffix) ? -1 : suffix.IndexOf(" ");
-            if (index > -1)
+            if (timeout <= 0 || timeout > TimeSpan.FromDays(1).TotalSeconds)
             {
-                double timeout;
-                if (double.TryParse(suffix.Substring(0, index), out timeout))
-                {
-                    await Task.Delay((int)(timeout * 1000d));
-                    await ctx.Message.DeleteAsync("Autodelete");
-                    return;
-                }
+                await CTX.RespondSanitizedAsync(ctx, "Pick a time between 0 seconds and a day.", null, null, true);
+                return;
             }
-            await ctx.Message.DeleteAsync("Autodelete bad syntax");
-            await ctx.Member.SendMessageAsync(
-                "You messed up the autodelete syntax, here's your deleted message:\n```" +
-                $"{suffix}\n```");
+
+            string author = ctx.Guild == null ? ctx.User.Mention : ctx.Member.Mention;
+            await CTX.RespondSanitizedAsync(ctx, "Deleting <t:" + new DateTimeOffset(DateTime.UtcNow.AddSeconds(timeout)).ToUnixTimeSeconds() + ":R>...", null, null, true);
+            DiscordMessage messageToDelete = await CTX.SendSanitizedMessageAsync(ctx.Channel, $"**{author}:** {message}", null, []);
+            await Task.Delay(TimeSpan.FromSeconds(timeout));
+            await messageToDelete.DeleteAsync();
+            await ctx.EditResponseAsync("Deleted.");
         }
 
         [Command("goodmorning")]
-        [Aliases("gm", "morning")]
-        public async Task GoodMorning(CommandContext ctx, [RemainingText] string message)
+        [Description("Good morning!")]
+        public async Task GoodMorning(CommandContext ctx,
+            [Parameter("message")][Description("Who to say good morning to")] string message = null)
         {
             DiscordEmoji goodMorningEmoji = DiscordEmoji.FromGuildEmote(
                 ShimakazeBot.Client, ShimaConsts.GoodMorningEmojiId);
 
             if (!string.IsNullOrWhiteSpace(message))
             {
-                await CTX.RespondSanitizedAsync(ctx, $"{goodMorningEmoji}/ {message}!", false, null,
-                    new List<IMention> { });
+                await CTX.RespondSanitizedAsync(ctx, $"{goodMorningEmoji}/ {message}!", null, []);
                 return;
             }
 
@@ -117,16 +106,16 @@ namespace Shimakaze
         }
 
         [Command("goodnight")]
-        [Aliases("gn", "night")]
-        public async Task GoodNight(CommandContext ctx, [RemainingText] string message)
+        [Description("Good night!")]
+        public async Task GoodNight(CommandContext ctx,
+            [Parameter("message")][Description("Who to say good night to")] string message = null)
         {
             DiscordEmoji goodNightEmoji = DiscordEmoji.FromGuildEmote(
                 ShimakazeBot.Client, ShimaConsts.GoodNightEmojiId);
 
             if (!string.IsNullOrWhiteSpace(message))
             {
-                await CTX.RespondSanitizedAsync(ctx, $"{goodNightEmoji}/ {message}!", false, null,
-                    new List<IMention> { });
+                await CTX.RespondSanitizedAsync(ctx, $"{goodNightEmoji}/ {message}!", null, []);
                 return;
             }
 

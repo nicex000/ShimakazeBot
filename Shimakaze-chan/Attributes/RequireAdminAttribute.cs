@@ -1,63 +1,35 @@
-﻿using DSharpPlus;
-using DSharpPlus.Entities;
-using DSharpPlus.SlashCommands;
+﻿#pragma warning disable CS1998 // Checks are async for consistency, even when they never await.
 using System;
-using System.Linq;
 using System.Threading.Tasks;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.ContextChecks;
 
 namespace Shimakaze.Attributes
 {
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
-    class RequireAdminAttribute : SlashCheckBaseAttribute
+    class RequireAdminAttribute : ContextCheckAttribute
     {
         public string failMessage;
         public bool skipDMMessage;
 
-        public RequireAdminAttribute(string failMessage = "Only a server admin can use this command.",
-            bool skipDMMessage = false)
+        public RequireAdminAttribute(string failMessage = ShimaChecks.AdminMessage, bool skipDMMessage = false)
         {
             this.failMessage = failMessage;
             this.skipDMMessage = skipDMMessage;
         }
+    }
 
-        public override async Task<bool> ExecuteChecksAsync(InteractionContext ctx)
+    class RequireAdminCheck : IContextCheck<RequireAdminAttribute>
+    {
+        public async ValueTask<string> ExecuteCheckAsync(RequireAdminAttribute attribute, CommandContext ctx)
         {
-            CannotBeUsedInDMAttribute checkDM =
-                skipDMMessage ? new CannotBeUsedInDMAttribute("") : new CannotBeUsedInDMAttribute();
-            if (!await checkDM.ExecuteChecksAsync(ctx))
+            string dmResult = ShimaChecks.CheckNotDM(ctx, attribute.skipDMMessage ? "" : ShimaChecks.DMMessage);
+            if (dmResult != null)
             {
-                return false;
+                return dmResult;
             }
 
-            var user = ctx.Member;
-            if (user == null)
-            {
-                return false;
-            }
-
-            var app = ctx.Client.CurrentApplication;
-            if (app == null)
-            {
-                return false;
-            }
-
-            if (user.IsOwner || app.Owners.Any(x => x.Id == ctx.User.Id))
-            {
-                return true;
-            }
-
-            var pUser = user.PermissionsIn(ctx.Channel);
-            if (pUser.HasPermission(DiscordPermission.Administrator))
-            {
-                return true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(failMessage))
-            {
-                await SCTX.RespondSanitizedAsync(ctx, failMessage);
-            }
-            
-            return false;
+            return ShimaChecks.IsAdmin(ctx) ? null : attribute.failMessage ?? "";
         }
     }
 }

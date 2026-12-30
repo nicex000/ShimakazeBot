@@ -1,13 +1,16 @@
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using DSharpPlus;
-using DSharpPlus.CommandsNext;
-using DSharpPlus.Entities;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.EventArgs;
+using DSharpPlus.Commands.Exceptions;
+using DSharpPlus.Commands.Processors.SlashCommands;
 // #OldShimaVoice
 // using DSharpPlus.Lavalink;
-using DSharpPlus.SlashCommands;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Shimakaze.Attributes;
 using Shimakaze.Logger;
 
 namespace Shimakaze
@@ -17,32 +20,72 @@ namespace Shimakaze
     // Visco: Useless since we can use lavalink internal stuff
     // nice lie ^
 
-    public class Commands : ApplicationCommandModule
+    public class ShimaCommandExecutor : DefaultCommandExecutor
     {
-        public override Task<bool> BeforeSlashExecutionAsync(InteractionContext ctx)
+        // Runs for every command, before checks and before the command itself.
+        public override ValueTask ExecuteAsync(CommandContext ctx, CancellationToken cancellationToken)
         {
-            ShimakazeBot.Client.Logger.Log(
+            ctx.Client.Logger.Log(
                 LogLevel.Information,
                 LogSources.SLASH_COMMAND_EXECUTION_EVENT,
-                $"Executing {PrintInteractionData(ctx.Interaction.Data)} from {ctx.User.Username} in {ctx.Guild?.Name ?? "DM"}");
-            return Task.FromResult(true);
+                $"Executing {PrintCommandData(ctx)} from {ctx.User.Username} ({ctx.User.Id}) in " +
+                (ctx.Guild == null ? "DM" : $"{ctx.Guild.Name} ({ctx.Guild.Id})"));
+
+            return base.ExecuteAsync(ctx, cancellationToken);
         }
 
-        public string PrintInteractionData(DiscordInteractionData ctxInteractionData)
+        public static string PrintCommandData(CommandContext ctx)
         {
-            string stringData = ctxInteractionData.Name;
+            string stringData = "/" + (ctx.Command?.FullName ?? "unknown command");
 
-            if (ctxInteractionData.Options != null && ctxInteractionData.Options.Any())
+            if (ctx.Arguments != null && ctx.Arguments.Count > 0)
             {
-                stringData += " [";
-                foreach (DiscordInteractionDataOption option in ctxInteractionData.Options)
-                {
-                    stringData += $"{option.Name}={option.Value} ";
-                }
-                stringData += "]";
+                stringData += " [" +
+                    string.Join(", ", ctx.Arguments.Select(arg => $"{arg.Key.Name}={arg.Value ?? "none"}")) +
+                    "]";
             }
-            
+
             return stringData;
+        }
+
+        // Subscribed to CommandsExtension.CommandErrored.
+        public static async Task OnCommandErrored(CommandsExtension extension, CommandErroredEventArgs e)
+        {
+            // A check failed: checks return their messages, this is where they get shown.
+            if (e.Exception is ChecksFailedException checksFailed)
+            {
+                string message = string.Join("\n", checksFailed.Errors
+                    .Select(error => error.ErrorMessage)
+                    .Where(errorMessage => !string.IsNullOrWhiteSpace(errorMessage))
+                    .Distinct());
+
+                await CTX.RespondSanitizedAsync(e.Context,
+                    string.IsNullOrWhiteSpace(message) ? "You can't use this command." : message, null, null, true);
+                return;
+            }
+
+            if (e.Exception is ArgumentParseException parseException)
+            {
+                await CTX.RespondSanitizedAsync(e.Context,
+                    $"I couldn't understand the value for **{parseException.Parameter?.Name}**.", null, null, true);
+                return;
+            }
+
+            e.Context.Client.Logger.Log(
+                LogLevel.Error,
+                LogSources.SLASH_ERROR_EXECUTION_EVENT,
+                e.Exception,
+                $"Failed {PrintCommandData(e.Context)} from {e.Context.User.Username} " +
+                $"in {e.Context.Guild?.Name ?? "DM"}");
+
+            try
+            {
+                await CTX.RespondSanitizedAsync(e.Context, "Something went wrong running that command.", null, null, true);
+            }
+            catch
+            {
+                // the interaction may be gone (e.g. the bot left the server), nothing left to tell anyone
+            }
         }
     }
 
@@ -52,6 +95,9 @@ namespace Shimakaze
 
         static async Task MainAsync(string[] args)
         {
+            // Without this, server/user names with non-ASCII characters show up as "??" in the console.
+            System.Console.OutputEncoding = System.Text.Encoding.UTF8;
+
             ShimakazeBot.Config = ShimaConfig.LoadConfig();
             if (ShimakazeBot.Config.Equals(null) ||
                 (ShimakazeBot.Config.settings.liveToken == null &&
@@ -64,6 +110,7 @@ namespace Shimakaze
 
             await ShimakazeBot.DbCtx.Database.MigrateAsync();
 
+            // prefixes are no longer used by any command, but they're still loaded so the data stays around
             ShimakazeBot.FetchPrefixes();
             ShimakazeBot.FetchStreamingRoles();
             ShimakazeBot.FetchSelfAssignLimits();
@@ -78,44 +125,61 @@ namespace Shimakaze
             builder.DisableDefaultLogging();
             builder.ConfigureLogging(logging => logging
                 .AddProvider(new ShimaLoggerProvider())
-                .SetMinimumLevel(LogLevel.Information));
+                .SetMinimumLevel(LogLevel.Information)
+                // DSharpPlus's REST client logs every request at Information; only keep its problems.
+                .AddFilter("System.Net.Http.HttpClient", LogLevel.Warning));
 
             builder.ConfigureEventHandlers(ShimakazeBot.events.RegisterHandlers);
 
-            builder.UseSlashCommands(slashCommandsExtension =>
+            
+            // #OldShimaPrefix
+            // CommandsNextConfiguration commandConfig = new CommandsNextConfiguration
+            // {
+            //     PrefixResolver = (msg) =>
+            //     {
+            //         return Task.Run(() =>
+            //         {
+            //             var guild = msg.Channel.Guild;
+            //             if (guild is null)
+            //             {
+            //                 return msg.GetStringPrefixLength(ShimakazeBot.DefaultPrefix);
+            //             }
+            //             return msg.GetStringPrefixLength(ShimakazeBot.CustomPrefixes.ContainsKey(guild.Id)
+            //                 ? ShimakazeBot.CustomPrefixes[guild.Id]
+            //                 : ShimakazeBot.DefaultPrefix);
+            //         });
+            //     }
+            // };
+            
+            CommandsConfiguration commandConfig = new CommandsConfiguration
             {
-                slashCommandsExtension.RegisterCommands<DebugCommands>();
-                // slashCommandsExtension.RegisterCommands<InfoCommands>();
-                // slashCommandsExtension.RegisterCommands<GeneralCommands>();
-                // slashCommandsExtension.RegisterCommands<FunCommands>();
-                // #OldShimaVoice
-                // slashCommandsExtension.RegisterCommands<VoiceCommands>();
-                // slashCommandsExtension.RegisterCommands<CustomizationCommands>();
-                slashCommandsExtension.RegisterCommands<ManagementCommands>();
-                // slashCommandsExtension.RegisterCommands<EventCommands>();
-            });
-
-            CommandsNextConfiguration commandConfig = new CommandsNextConfiguration
-            {
-                PrefixResolver = (msg) =>
-                {
-                    return Task.Run(() =>
-                    {
-                        var guild = msg.Channel.Guild;
-                        if (guild is null)
-                        {
-                            return msg.GetStringPrefixLength(ShimakazeBot.DefaultPrefix);
-                        }
-                        return msg.GetStringPrefixLength(ShimakazeBot.CustomPrefixes.ContainsKey(guild.Id)
-                            ? ShimakazeBot.CustomPrefixes[guild.Id]
-                            : ShimakazeBot.DefaultPrefix);
-                    });
-                }
+                CommandExecutor = new ShimaCommandExecutor(),
+                UseDefaultCommandErrorHandler = false,
+                RegisterDefaultCommandProcessors = false
             };
 
-            builder.UseCommandsNext(commandsNextExtension =>
+            builder.UseCommands((services, extension) =>
             {
-                // commandsNextExtension.RegisterCommands<ManagementCommands>();
+                // slash only: no text processor, so no prefix commands
+                SlashCommandProcessor slashProcessor = new SlashCommandProcessor();
+                slashProcessor.AddConverter(typeof(ShimaDuration), new ShimaDurationConverter());
+                extension.AddProcessor(slashProcessor);
+
+                extension.AddCommands<DebugCommands>();
+                extension.AddCommands<InfoCommands>();
+                extension.AddCommands<GeneralCommands>();
+                extension.AddCommands<FunCommands>();
+                // #OldShimaVoice
+                // extension.AddCommands<VoiceCommands>();
+                extension.AddCommands<CustomizationCommands>();
+                extension.AddCommands<ManagementCommands>();
+                extension.AddCommands<EventCommands>();
+                extension.AddCommands<AddReminderCommands>();
+                extension.AddCommands<AddEventCommands>();
+
+                extension.AddChecks(typeof(Program).Assembly);
+
+                extension.CommandErrored += ShimaCommandExecutor.OnCommandErrored;
             }, commandConfig);
 
             // #OldShimaVoice

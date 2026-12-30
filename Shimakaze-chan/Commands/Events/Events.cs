@@ -1,9 +1,9 @@
 ﻿using DSharpPlus;
-using DSharpPlus.CommandsNext;
 using DSharpPlus.Entities;
 using DSharpPlus.EventArgs;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -23,10 +23,11 @@ namespace Shimakaze
                 .HandleZombied(SocketZombied);
         }
 
-        public async Task<int> AddTimerEvent(CommandContext ctx, EventType type, string message, DateTime eventTime,
-            ulong channelId = 0)
+        public async Task<int> AddTimerEvent(ulong userId, ulong channelId, EventType type, string message,
+            DateTime eventTime, List<ulong> mentionedUserIds, List<ulong> mentionedRoleIds)
         {
-            return await timers.AddEvent(ctx, type, message, eventTime, channelId);
+            return await timers.AddEvent(userId, channelId, type, message, eventTime,
+                mentionedUserIds, mentionedRoleIds);
         }
 
         public EventInTimer GetTimerEvent(int id)

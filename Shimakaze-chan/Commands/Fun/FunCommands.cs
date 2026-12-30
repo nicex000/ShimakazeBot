@@ -1,5 +1,5 @@
-﻿using DSharpPlus.CommandsNext;
-using DSharpPlus.CommandsNext.Attributes;
+﻿using System.ComponentModel;
+using DSharpPlus.Commands;
 using DSharpPlus.Entities;
 using Newtonsoft.Json.Linq;
 using System;
@@ -9,11 +9,12 @@ using System.Threading.Tasks;
 
 namespace Shimakaze
 {
-    class FunCommands : Commands
+    class FunCommands
     {
         [Command("emote")]
-        [Aliases("jumbo", "emoji")]
-        public async Task Emote(CommandContext ctx, [RemainingText] string message)
+        [Description("Shows an emote in full size.")]
+        public async Task Emote(CommandContext ctx,
+            [Parameter("emote")][Description("The emote, its name or its ID")] string message)
         {
             try
             {
@@ -60,8 +61,9 @@ namespace Shimakaze
         }
 
         [Command("8ball")]
-        [Aliases("eightball")]
-        public async Task EightBall(CommandContext ctx, [RemainingText] string ignoredQuestion)
+        [Description("Ask the magic 8 ball a question.")]
+        public async Task EightBall(CommandContext ctx,
+            [Parameter("question")][Description("Your question")] string ignoredQuestion = null)
         {
             if (string.IsNullOrWhiteSpace(ignoredQuestion))
             {
@@ -69,32 +71,38 @@ namespace Shimakaze
                     ", I mean I can shake this 8ball all I want but without a question it's kinda dumb.");
                 return;
             }
-            await CTX.RespondSanitizedAsync(ctx, null, false,
+            await CTX.RespondSanitizedAsync(ctx, null,
                 Utils.BaseEmbedBuilder(ctx, null as DiscordUser, "The magic 8 ball says")
                     .WithDescription($"{ FunConsts.Random8BallChoice()}")
                     .WithTimestamp(null));
         }
 
         [Command("advice")]
+        [Description("I'll give you some advice.")]
         public async Task Advice(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet("https://api.adviceslip.com/advice");
             if (response == null)
             {
                 await CTX.RespondSanitizedAsync(ctx, "I've run out of advice ☹️");
                 return;
             }
-            await CTX.RespondSanitizedAsync(ctx, null, false,
+            await CTX.RespondSanitizedAsync(ctx, null,
                 Utils.BaseEmbedBuilder(ctx, null, response["slip"]?["advice"]?.Value<string>(), null,
                    $"#{response["slip"]?["id"]?.Value<string>()}")
                    .WithTimestamp(null));
         }
 
         [Command("dice")]
-        [Aliases("roll", "rolz")]
-        public async Task Dice(CommandContext ctx, [RemainingText] string suffix)
+        [Description("Rolls dice using rolz.org.")]
+        public async Task Dice(CommandContext ctx,
+            [Parameter("roll")][Description("Dice notation, e.g. 2d6+3")] string suffix)
         {
-            JObject response = await ShimaHttpClient.HttpGet($"https://rolz.org/api/?{suffix}.json");
+            await CTX.DeferAsync(ctx);
+
+            JObject response = await ShimaHttpClient.HttpGet($"https://rolz.org/api/?{Uri.EscapeDataString(suffix ?? "")}.json");
             if (response == null)
             {
                 await CTX.RespondSanitizedAsync(ctx, "The dice fell under the table...");
@@ -120,13 +128,15 @@ namespace Shimakaze
                 embed.AddField("Code", response["code"].Value<string>());
             }
 
-            await CTX.RespondSanitizedAsync(ctx, null, false, embed);
+            await CTX.RespondSanitizedAsync(ctx, null, embed);
         }
 
         [Command("uselessfact")]
-        [Aliases("fact")]
+        [Description("I'll tell you a useless fact.")]
         public async Task UselessFact(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet("https://uselessfacts.jsph.pl/random.json?language=en");
             if (response == null)
             {
@@ -138,9 +148,11 @@ namespace Shimakaze
         }
 
         [Command("inspire")]
-        [Aliases("inspireme", "inspirationalquote")]
+        [Description("I'll inspire you. Maybe.")]
         public async Task Inspire(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet("https://inspirobot.me/api?generate=true");
             if (response == null)
             {
@@ -152,12 +164,13 @@ namespace Shimakaze
         }
 
         [Command("leetspeak")]
-        [Aliases("leet", "leetspeech", "leetspeek")]
         [Description("Converts your text into leet speech")]
-        public async Task LeetSpeak(CommandContext ctx, [RemainingText] string textToConvert)
+        public async Task LeetSpeak(CommandContext ctx,
+            [Parameter("text")][Description("The text to convert")] string textToConvert)
         {
             if (string.IsNullOrWhiteSpace(textToConvert))
             {
+                await CTX.RespondSanitizedAsync(ctx, "❓");
                 return;
             }
 
@@ -179,9 +192,11 @@ namespace Shimakaze
         }
 
         [Command("catfact")]
-        [Aliases("randomcat", "cat")]
+        [Description("A cat fact and a cat picture.")]
         public async Task CatFact(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet("https://catfact.ninja/fact");
             JObject image = await ShimaHttpClient.HttpGet("http://aws.random.cat/meow");
             if (response == null || image == null)
@@ -190,16 +205,18 @@ namespace Shimakaze
                 return;
             }
             //alternatively https://cataas.com/cat
-            await CTX.RespondSanitizedAsync(ctx, null, false,
+            await CTX.RespondSanitizedAsync(ctx, null,
                 Utils.BaseEmbedBuilder(ctx, null as DiscordUser, response["fact"]?.Value<string>())
                    .WithTimestamp(null)
                    .WithImageUrl(image["file"]?.Value<string>()));
         }
 
         [Command("dogfact")]
-        [Aliases("randomdog", "dog")]
+        [Description("A dog fact and a dog picture.")]
         public async Task DogFact(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet("https://some-random-api.ml/facts/dog");
             JObject image = await ShimaHttpClient.HttpGet("https://random.dog/woof.json?filter=mp4,webm");
             if (response == null || image == null)
@@ -207,16 +224,18 @@ namespace Shimakaze
                 await CTX.RespondSanitizedAsync(ctx, "Doggos are gone ☹️");
                 return;
             }
-            await CTX.RespondSanitizedAsync(ctx, null, false,
+            await CTX.RespondSanitizedAsync(ctx, null,
                 Utils.BaseEmbedBuilder(ctx, null as DiscordUser, response["fact"]?.Value<string>())
                    .WithTimestamp(null)
                    .WithImageUrl(image["url"]?.Value<string>()));
         }
 
         [Command("randommeme")]
-        [Aliases("meme")]
+        [Description("A random meme from imgur.")]
         public async Task RandomMeme(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet(
                 $"https://api.imgur.com/3/g/memes/viral/{ThreadSafeRandom.ThisThreadsRandom.Next(1,9)}",
                 new AuthenticationHeaderValue("Client-ID", ShimakazeBot.Config.apiKeys.imgurClientId));
@@ -243,21 +262,23 @@ namespace Shimakaze
                 embed.WithDescription(item["description"].Value<string>());
             }
 
-            await CTX.RespondSanitizedAsync(ctx, null, false, embed);
+            await CTX.RespondSanitizedAsync(ctx, null, embed);
         }
 
         [Command("stroke")]
-        [Aliases("ego", "strokeego")]
-        [Description("Usage: stroke <first name> <last name>.\nOtherwise defaults to Chuck Norris.")]
-        public async Task Stroke(CommandContext ctx, [RemainingText] string name)
+        [Description("A Chuck Norris joke, starring whoever you want.")]
+        public async Task Stroke(CommandContext ctx,
+            [Parameter("name")][Description("First and last name to use instead of Chuck Norris")] string name = null)
         {
+            await CTX.DeferAsync(ctx);
+
             string url = "https://api.icndb.com/jokes/random";
             if (!string.IsNullOrWhiteSpace(name))
             {
                 var nameArray = name.Split(" ");
                 if (nameArray.Length >= 2)
                 {
-                    url += $"?firstName={nameArray[0]}&lastName={nameArray[1]}";
+                    url += $"?firstName={Uri.EscapeDataString(nameArray[0])}&lastName={Uri.EscapeDataString(nameArray[1])}";
                 }
             }
             JObject response = await ShimaHttpClient.HttpGet(url);
@@ -271,9 +292,12 @@ namespace Shimakaze
         }
 
         [Command("urbandictionary")]
-        [Aliases("urban")]
-        public async Task UrbanDictionary(CommandContext ctx, [RemainingText] string suffix)
+        [Description("Looks up a word on Urban Dictionary.")]
+        public async Task UrbanDictionary(CommandContext ctx,
+            [Parameter("term")][Description("The word to look up")] string suffix)
         {
+            await CTX.DeferAsync(ctx);
+
             if (string.IsNullOrWhiteSpace(suffix))
             {
                 await CTX.RespondSanitizedAsync(ctx, ctx.User.Mention +
@@ -281,7 +305,7 @@ namespace Shimakaze
                 return;
             }
             JObject response = await ShimaHttpClient.HttpGet(
-                $"http://api.urbandictionary.com/v0/define?term={suffix}");
+                $"http://api.urbandictionary.com/v0/define?term={Uri.EscapeDataString(suffix)}");
             JToken item = null;
             if (response != null && response["list"].HasValues)
             {
@@ -318,12 +342,16 @@ namespace Shimakaze
                 }
             }
 
-            await CTX.RespondSanitizedAsync(ctx, null, false, embed);
+            await CTX.RespondSanitizedAsync(ctx, null, embed);
         }
 
         [Command("xkcd")]
-        public async Task XKCD(CommandContext ctx, [RemainingText] string suffix)
+        [Description("Shows an xkcd comic.")]
+        public async Task XKCD(CommandContext ctx,
+            [Parameter("number")][Description("The comic number, random if empty")] int searchNumber = -1)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject latestComic = await ShimaHttpClient.HttpGet("https://xkcd.com/info.0.json");
 
             if (latestComic == null)
@@ -333,14 +361,14 @@ namespace Shimakaze
             }
             int latestN = latestComic["num"].Value<int>();
             
-            int searchN;
-            if (string.IsNullOrWhiteSpace(suffix))
+            int searchN = searchNumber;
+            if (searchN < 0)
             {
                 searchN = ThreadSafeRandom.ThisThreadsRandom.Next(0, latestN + 1);
             }
-            else if (!int.TryParse(suffix, out searchN) || searchN > latestN)
+            else if (searchN > latestN)
             {
-                await CTX.RespondSanitizedAsync(ctx, $"**{suffix}** is not a valid number between 0 and {latestN}.");
+                await CTX.RespondSanitizedAsync(ctx, $"**{searchN}** is not a valid number between 0 and {latestN}.");
                 return;
             }
 
@@ -350,7 +378,7 @@ namespace Shimakaze
                 response["month"].Value<int>(),
                 response["day"].Value<int>(), 0, 0, 0, DateTimeKind.Utc);
 
-            await CTX.RespondSanitizedAsync(ctx, null, false,
+            await CTX.RespondSanitizedAsync(ctx, null,
                 Utils.BaseEmbedBuilder(ctx, null, response["title"]?.Value<string>(), null, $"{searchN}", timestamp)
                    .WithUrl($"https://xkcd.com/{searchN}")
                    .WithImageUrl(response["img"]?.Value<string>())
@@ -358,8 +386,11 @@ namespace Shimakaze
         }
 
         [Command("yomomma")]
+        [Description("Yo momma joke.")]
         public async Task YoMomma(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet("https://api.yomomma.info");
             if (response == null)
             {
@@ -371,9 +402,13 @@ namespace Shimakaze
         }
 
         [Command("yesno")]
-        public async Task YesNo(CommandContext ctx, [RemainingText] string choice)
+        [Description("Yes or no?")]
+        public async Task YesNo(CommandContext ctx,
+            [Parameter("force")][Description("Force the answer: yes, no or maybe")] string choice = null)
         {
-            JObject response = await ShimaHttpClient.HttpGet($"https://yesno.wtf/api/?force={choice}");
+            await CTX.DeferAsync(ctx);
+
+            JObject response = await ShimaHttpClient.HttpGet($"https://yesno.wtf/api/?force={Uri.EscapeDataString(choice ?? "")}");
             if (response == null)
             {
                 await CTX.RespondSanitizedAsync(ctx, "**No.**\nThe api broke.");
@@ -384,9 +419,11 @@ namespace Shimakaze
         }
 
         [Command("fancyinsult")]
-        [Aliases("insult")]
+        [Description("A fancy insult.")]
         public async Task FancyInsult(CommandContext ctx)
         {
+            await CTX.DeferAsync(ctx);
+
             JObject response = await ShimaHttpClient.HttpGet($"http://quandyfactory.com/insult/json/");
             if (response == null)
             {
@@ -394,18 +431,10 @@ namespace Shimakaze
                 return;
             }
 
-            await CTX.RespondSanitizedAsync(ctx, null, false,
+            await CTX.RespondSanitizedAsync(ctx, null,
                 Utils.BaseEmbedBuilder(ctx, null as DiscordUser, response["insult"]?.Value<string>())
                    .WithTimestamp(null)
                    .WithImageUrl(FunConsts.FancyInsultImage));
-        }
-
-        [Command("mememaker")]
-        [Aliases("imgflip", "imgflipper")]
-        public async Task ImgFlipper(CommandContext ctx, [RemainingText] string unusedSuffix)
-        {
-            await CTX.RespondSanitizedAsync(ctx, "Just use the website, it's so much easier than trying to type the " +
-                "exact meme format you want\nhttps://imgflip.com/memegenerator");
         }
     }
 }

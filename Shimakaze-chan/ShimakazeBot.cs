@@ -35,9 +35,6 @@ namespace Shimakaze
         public const ulong GoodMorningEmojiId = 771418872804278303;
         public const ulong GoodNightEmojiId = 771418873239961630;
         public const string VoteSkipEmote = "next_track";
-        
-        public const string DateFormat = "d-M-y";
-        public const string TimeFormat = "H:m:s";
     }
 
     public static class ShimakazeBot

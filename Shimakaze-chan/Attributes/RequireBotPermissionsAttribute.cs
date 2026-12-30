@@ -1,13 +1,13 @@
-﻿using DSharpPlus;
-using DSharpPlus.Entities;
-using DSharpPlus.SlashCommands;
-using System;
+﻿using System;
 using System.Threading.Tasks;
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.ContextChecks;
+using DSharpPlus.Entities;
 
 namespace Shimakaze.Attributes
 {
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
-    class RequireBotPermissionsAttribute : SlashCheckBaseAttribute
+    class RequireBotPermissionsAttribute : ContextCheckAttribute
     {
         public DiscordPermission permission;
         public string failMessage;
@@ -17,32 +17,32 @@ namespace Shimakaze.Attributes
             this.permission = permission;
             this.failMessage = failMessage;
         }
+    }
 
-        public override async Task<bool> ExecuteChecksAsync(InteractionContext ctx)
+    class RequireBotPermissionsCheck : IContextCheck<RequireBotPermissionsAttribute>
+    {
+        public async ValueTask<string> ExecuteCheckAsync(RequireBotPermissionsAttribute attribute, CommandContext ctx)
         {
-            CannotBeUsedInDMAttribute checkDM = new CannotBeUsedInDMAttribute();
-            if (!await checkDM.ExecuteChecksAsync(ctx))
+            string dmResult = ShimaChecks.CheckNotDM(ctx);
+            if (dmResult != null)
             {
-                return false;
+                return dmResult;
             }
 
-            var bot = await ctx.Guild.GetMemberAsync(ctx.Client.CurrentUser.Id).ConfigureAwait(false);
+            DiscordMember bot = await ShimaChecks.GetBotMemberAsync(ctx);
             if (bot == null)
             {
-                return false;
+                return "";
             }
 
-            var pBot = bot.PermissionsIn(ctx.Channel);
-            var botSuccess = pBot.HasPermission(DiscordPermission.Administrator) || pBot.HasPermission(permission);
-
-            if (!botSuccess && string.IsNullOrWhiteSpace(failMessage))
+            if (ShimaChecks.HasPermission(bot, ctx.Channel, attribute.permission))
             {
-                failMessage = $"**Permissions missing for {bot.DisplayName}:** " +
-                    $"{permission.ToStringFast()}";
+                return null;
             }
 
-            if (!botSuccess) await SCTX.RespondSanitizedAsync(ctx, failMessage);
-            return botSuccess;
+            return string.IsNullOrWhiteSpace(attribute.failMessage) ?
+                ShimaChecks.MissingPermissionMessage(bot, attribute.permission) :
+                attribute.failMessage;
         }
     }
 }
