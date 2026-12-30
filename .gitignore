@@ -369,6 +369,7 @@ _ReSharper.Caches/
 # User specific SDK settings
 global.json
 .vscode/
+*.code-workspace
 
 #Un-ignore commands folder subfolders like debug
 !*/Commands/**
